@@ -1,0 +1,161 @@
+'use strict'
+const http=require('node:http')
+const {randomBytes,randomInt}=require('node:crypto')
+const {WebSocketServer}=require('ws')
+const createArena=require('./arena')
+const html=Buffer.from(require('./build')(true))
+const alphabet='ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
+function makeServer(){
+ const rooms=new Map()
+ const server=http.createServer((req,res)=>{
+  const path=req.url.split('?')[0]
+  res.setHeader('X-Content-Type-Options','nosniff')
+  res.setHeader('Referrer-Policy','no-referrer')
+  if(path==='/health')return res.end('OK')
+  if(!['/','/index.html'].includes(path)||!['GET','HEAD'].includes(req.method)){
+   res.writeHead(404);return res.end()
+  }
+  res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-cache','Content-Length':html.length})
+  res.end(html)
+ })
+ const sockets=new WebSocketServer({noServer:true,maxPayload:512,perMessageDeflate:false})
+ server.on('upgrade',(req,socket,head)=>{
+  try{
+   const origin=new URL(req.headers.origin)
+   if(req.url!=='/battle'||!['http:','https:'].includes(origin.protocol)||origin.host!==req.headers.host||sockets.clients.size>=240)return socket.destroy()
+   sockets.handleUpgrade(req,socket,head,w=>sockets.emit('connection',w))
+  }catch{socket.destroy()}
+ })
+ const send=(ws,value)=>{if(ws?.readyState===1&&ws.bufferedAmount<128000)ws.send(JSON.stringify(value))}
+ const broadcast=(r,value)=>r.seats.forEach(s=>send(s.ws,value))
+ const connected=r=>r.seats.length===2&&r.seats.every(s=>s.ws)
+ function info(r){
+  broadcast(r,{type:'room',phase:r.phase,round:r.round,code:r.code,players:r.seats.map(s=>({house:s.house,ready:s.ready,wins:s.wins,online:!!s.ws})),
+   countdown:Math.ceil(r.count/60),winner:r.winner,reason:r.reason})
+ }
+ function remove(r,reason){
+  rooms.delete(r.code)
+  for(let s of r.seats){send(s.ws,{type:'closed',message:reason});s.ws?.close(1000)}
+ }
+ function finish(r,i,reason){
+  r.phase='over';r.winner=i;r.reason=reason
+  if(i!==-1)r.seats[i].wins++
+  r.seats.forEach(s=>s.ready=false)
+  r.updated=Date.now();info(r)
+ }
+ function leave(r,i){
+  if(!rooms.has(r.code))return
+  let other=r.seats[1-i]
+  if(!other?.ws)return remove(r,'Room closed')
+  if(r.phase==='play')finish(r,1-i,'Opponent left the battle')
+  remove(r,r.phase==='over'?'Opponent left the room':'Your friend left. Create another room to play again.')
+ }
+ function lobby(r,i,m){
+  let s=r.seats[i]
+  if(m.op==='pick'&&Number.isInteger(m.house)&&m.house>=0&&m.house<3){
+   s.house=m.house;s.ready=false
+  }else if(m.op==='ready')s.ready=!s.ready
+  else return
+  if(connected(r)&&r.seats.every(t=>t.ready)){
+   r.round++;r.phase='count';r.count=180;r.reason='';r.winner=null
+   r.game=createArena(r.seats.map(t=>t.house))
+  }
+  info(r)
+  if(r.phase==='count')snapshot(r)
+ }
+ function snapshot(r){
+  const data=r.game.snapshot()
+  r.seats.forEach((s,i)=>{
+   const teams=data.teams.map((a,n)=>n===i?a:{flag:a.flag,house:a.house,kills:a.kills,sent:a.sent})
+   send(s.ws,{type:'frame',...data,teams})
+  })
+ }
+ sockets.on('connection',ws=>{
+  let r,seat,idx,windowStart=0,n=0
+  const reject=message=>{send(ws,{type:'error',message});ws.close(1008)}
+  ws.alive=true;ws.on('pong',()=>ws.alive=true);ws.on('error',()=>ws.terminate())
+  const timeout=setTimeout(()=>{if(!seat)ws.close(1008)},8000)
+  ws.on('close',()=>{
+   clearTimeout(timeout)
+   if(!seat||seat.ws!==ws||rooms.get(r.code)!==r)return
+   seat.ws=null;seat.until=Date.now()+20000;info(r)
+  })
+  ws.on('message',(payload,binary)=>{
+   const now=Date.now()
+   if(now-windowStart>1000){windowStart=now;n=0}
+   if(binary||++n>40)return ws.close(1008)
+   let m
+   try{m=JSON.parse(payload)}catch{return ws.close(1008)}
+   if(!m||typeof m.op!=='string'||ws.readyState!==1)return
+   if(!seat){
+    if(m.op==='create'){
+     if(rooms.size>=100)return reject('All rooms are busy. Try again later.')
+     let code
+     do{code=Array.from({length:6},()=>alphabet[randomInt(alphabet.length)]).join('')}while(rooms.has(code))
+     r={code,phase:'lobby',seats:[],count:0,round:0,updated:now}
+     rooms.set(code,r)
+    }else if(m.op==='join'||m.op==='resume'){
+     r=rooms.get(m.code)
+     if(!r)return reject('Room not found. Check the code or create a room.')
+     if(m.op==='resume'){
+      seat=r.seats.find(s=>s.key===m.key)
+      if(!seat)return reject('Your seat has expired.')
+      if(seat.ws){seat.ws.close(4000)}
+     }else if(r.seats.length===2)return reject('Both seats are taken. Try another room.')
+    }else return reject('Create a room or enter a code.')
+    if(!seat){
+     seat={key:randomBytes(24).toString('hex'),ready:false,wins:0,house:[0,1,2].includes(m.house)?m.house:0}
+     r.seats.push(seat)
+    }
+    seat.ws=ws;idx=r.seats.indexOf(seat)
+    send(ws,{type:'seat',code:r.code,index:idx,key:seat.key})
+    info(r);if(r.game)snapshot(r)
+    return
+   }
+   if(seat.ws!==ws||rooms.get(r.code)!==r)return
+   if(m.op==='leave'){seat.ws=null;ws.close(1000);leave(r,idx);return}
+   if(m.op==='ping'){send(ws,{type:'pong'});return}
+   r.updated=now
+   if(r.phase==='lobby'||r.phase==='over')return lobby(r,idx,m)
+   if(connected(r)&&r.phase==='play')r.game.order(idx,m)
+  })
+ })
+ let prev=performance.now(),acc=0,tick=0
+ const timer=setInterval(()=>{
+  let now=performance.now()
+  acc+=Math.min(200,now-prev);prev=now
+  while(acc>=1000/60){
+   acc-=1000/60;tick++
+   for(const r of rooms.values()){
+    if(tick%60===0){
+     const i=r.seats.findIndex(s=>!s.ws&&s.until<=Date.now())
+     if(i>=0){leave(r,i);continue}
+     if(Date.now()-r.updated>900000){remove(r,'Room expired after 15 minutes of inactivity.');continue}
+    }
+    if(!connected(r))continue
+    if(r.phase==='count'){
+     if(--r.count===0)r.phase='play'
+     if(r.count%60===0)info(r)
+    }else if(r.phase==='play'){
+     r.game.step()
+     const winner=r.game.outcome
+     if(tick%4===0||winner!==null)snapshot(r)
+     if(winner!==null)finish(r,winner,winner===-1?'Overtime ended level':'')
+    }
+   }
+  }
+ },10)
+ const heartbeat=setInterval(()=>{
+  for(const ws of sockets.clients){
+   if(!ws.alive)ws.terminate()
+   else if(ws.readyState===1){ws.alive=false;ws.ping()}
+  }
+ },8000)
+ server.on('close',()=>{clearInterval(timer);clearInterval(heartbeat)})
+ return {server,rooms,stop(){for(const w of sockets.clients)w.terminate();server.close()}}
+}
+module.exports=makeServer
+if(require.main===module){
+ const port=Number(process.env.PORT||3000)
+ makeServer().server.listen(port,'0.0.0.0',()=>console.log('Ember Pass listening on port '+port))
+}
