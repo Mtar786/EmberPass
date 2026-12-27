@@ -1,0 +1,5 @@
+node_modules/
+EmberPass.html
+.env
+*.log
+.DS_Store
