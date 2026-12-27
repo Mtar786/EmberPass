@@ -1,0 +1,58 @@
+# Ember Pass
+
+Win the duel on the bridge, command an army across four lanes and take six keeps. Phase 6 adds private, real-time matches for two players alongside the solo campaign and Last Stand.
+
+## Play with a friend
+
+1. Open the running game in your browser and select **Online 1v1** on the title screen or campaign map.
+2. Choose **Create room**, then **Copy invite**. Send the link to one friend. They can also choose **Join by code** on the same game site and enter your six-character code.
+3. Pick your armies and press **Ready**. After a three-second countdown, both players command from the left. Your opponent appears in red.
+4. Lead six troops through the other gate, or lead when the 100-second timer runs out. A tie goes to sudden death. After one minute of overtime, an unbroken tie ends in a draw.
+5. Choose **Rematch** to keep the series score. You can change armies between rounds.
+
+Each player starts with seven supply, six gate points and all troop types. Campaign purchases stay out of online battles. The Frost Guard gain health, the Sun Court gain damage and the Thorn Kin gain supply. Send a guard and an archer to the same lane in either order. The guard takes the lead while the archer fires over the formation.
+
+## Host this game
+
+[![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https%3A%2F%2Fgithub.com%2FMtar786%2FEmberPass)
+
+The host does this once. Sign into Render, review the single free web service in `render.yaml` and approve the deployment. When the service is live, open the HTTPS address Render assigns. Share **that address** with players, or use **Copy invite** to send people straight into a room. Players need only a browser.
+
+The server serves the game and handles WebSocket matches on the same port. Run a single instance. Rooms live in memory, so restarting or redeploying ends active matches. The [free plan](https://render.com/docs/free) can take time to wake after inactivity. A static web host can serve the solo edition only.
+
+## Controls
+
+| Action | Keyboard | Gamepad |
+| --- | --- | --- |
+| Change troop | Left / right or 1–6 | D-pad left / right |
+| Change lane | Up / down | D-pad up / down |
+| Deploy | Space | A |
+| Rally a lane | R | LB |
+| Meteor | X | X |
+| Cancel queued order | Q | Y |
+| Field guide | H | Back |
+| Leave or concede | Esc | B |
+
+Clicking a card and then a lane also deploys a troop. Press V from the title or map for online play. Use Enter to create a room, J to join and C to copy a room link. Online battles continue while viewing the help panel. If a connection drops, the server holds the match for up to 20 seconds after detecting the disconnect. Refresh the same tab to recover your seat.
+
+## Run locally
+
+Use Node.js 24 with npm. From this folder run
+
+```sh
+npm install
+npm test
+npm start
+```
+
+Open [localhost on port 3000](http://localhost:3000). For a local test, open the invite in a second tab on the same computer. A localhost link only works on the host computer. Set `PORT` to change the listening port.
+
+Run `npm run offline` to generate a standalone `EmberPass.html` for solo play. The game stores solo progress in the current browser when storage is available.
+
+## Project layout
+
+- `server.js` manages seats, invitations, ready checks, reconnects, rematches and the simulation clock.
+- `arena.js` handles movement, troop stats, attacks, supply, cooldowns and scoring. Clients send orders. The server simulates battles at 60 steps per second and broadcasts snapshots 15 times per second.
+- `client.js` contains the canvas renderer, sound, controls, campaign, Last Stand and online interface.
+- `build.js` assembles `page.html` and the numbered art and audio chunks in `assets/`. Keep the chunks in their original order.
+- `test.js` checks deployment, all nine faction pairings with seats swapped, overtime, room access, reconnects and forfeits.
