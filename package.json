@@ -1,0 +1,7 @@
+{
+  "name":"ember-pass","version":"6.0.0","private":true,
+  "scripts":{"start":"node server.js","test":"node --test test.js","offline":"node build.js"},
+  "engines":{"node":">=22 <25"},
+  "dependencies":{"ws":"^8.18.3"}
+}
+
