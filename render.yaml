@@ -1,0 +1,12 @@
+services:
+  - type: web
+    name: ember-pass
+    runtime: node
+    plan: free
+    buildCommand: npm install --omit=dev
+    startCommand: node server.js
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_VERSION
+        value: "24.24.0"
+
