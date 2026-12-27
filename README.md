@@ -1,6 +1,10 @@
 # Ember Pass
 
-Win the duel on the bridge, command an army across four lanes and take six keeps. Phase 6 adds private, real-time matches for two players alongside the solo campaign and Last Stand.
+**[Play Ember Pass](https://ember-pass.onrender.com/)** · [Challenge a friend](https://ember-pass.onrender.com/#online)
+
+Win a duel on the bridge, command an army across four lanes and take six keeps. Play solo, see how long you survive in Last Stand or challenge a friend in a private real-time match.
+
+The updated campaign map shows your next objective, captures, stars and upgrades. Online matches cycle through six battlefields, from the snow at Icewatch to the firelit Ash Citadel. Scenery changes between rounds without changing troop abilities or the layout of the four lanes.
 
 ## Play with a friend
 
@@ -33,7 +37,11 @@ The server serves the game and handles WebSocket matches on the same port. Run a
 | Field guide | H | Back |
 | Leave or concede | Esc | B |
 
-Clicking a card and then a lane also deploys a troop. Press V from the title or map for online play. Use Enter to create a room, J to join and C to copy a room link. Online battles continue while viewing the help panel. If a connection drops, the server holds the match for up to 20 seconds after detecting the disconnect. Refresh the same tab to recover your seat.
+Clicking a card and then a lane also deploys a troop. Press V or click the right stick from the title or map for online play. Use Enter to create a room, J to join and C to copy a room link. Online battles continue while viewing the help panel. If a connection drops, the server holds the match for up to 20 seconds after detecting the disconnect. Refresh the same tab to recover your seat.
+
+## Optional GitHub Pages edition
+
+To serve the campaign and Last Stand on GitHub Pages, use the [branch publishing setup](https://docs.github.com/en/pages/getting-started-with-github-pages/configuring-a-publishing-source-for-your-github-pages-site) with the main branch and root folder. The static index.html reads the local artwork, audio and client code. Choosing Online 1v1 opens the [live multiplayer lobby](https://ember-pass.onrender.com/#online) on Render. Each site's solo progress stays in that site's browser storage.
 
 ## Run locally
 

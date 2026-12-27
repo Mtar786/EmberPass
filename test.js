@@ -106,3 +106,37 @@ test('private room, full/invalid code, reconnect, frozen clock, forfeit and clea
  await a.until('closed');assert.equal(rooms.size,0)
 })
 
+
+test('campaign Warden medals, online arena rotation and recovery before lobby sync',()=>{
+ const {readFileSync}=require('node:fs')
+ const {runInNewContext}=require('node:vm')
+ const ctx=new Proxy({},{get:()=>()=>ctx})
+ const canvas={getContext:()=>ctx}
+ const callbacks=[],sockets=[]
+ class Socket{
+  constructor(){sockets.push(this)}
+  send(value){this.last=JSON.parse(value)}
+  close(){}
+ }
+ const browser={hosted:true,document:{querySelector:()=>canvas,createElement:()=>canvas},
+  requestAnimationFrame(){},localStorage:{getItem(){return null},setItem(){}},location:{hash:'',protocol:'https:',host:'localhost'},
+  WebSocket:Socket,setTimeout(fn,ms){callbacks.push({fn,ms})},clearTimeout(){},setInterval(){},clearInterval(){},performance:{now:()=>100},assert}
+ const source=readFileSync(require.resolve('./client.js'),'utf8')
+ runInNewContext(source+`
+ chapter=null;stage=5;save.won=[0,1,2,3,4];reset();hp=[4,0];time=68;heldLine=false
+ finish();assert.equal(medals(5),1)
+ reset();hp=[4,0];time=85;heldLine=true;finish();assert.equal(medals(5),5)
+ assert.equal(new Set(Array.from({length:6},(_,i)=>roomArena('ABCDEF',i+1))).size,6)
+ goMap();onlineMenu();connect('create')
+ `,browser)
+ const first=sockets[0]
+ first.readyState=1;first.onopen()
+ first.onmessage({data:JSON.stringify({type:'seat',index:0,key:'mock-ticket',code:'ABCDEF'})})
+ first.onclose({code:1006})
+ callbacks.find(c=>c.ms===1000).fn()
+ assert.equal(sockets.length,2)
+ sockets[1].readyState=1;sockets[1].onopen()
+ assert.equal(sockets[1].last.op,'resume')
+ assert.equal(sockets[1].last.code,'ABCDEF')
+})
+
