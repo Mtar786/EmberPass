@@ -2,18 +2,18 @@
 
 **[Play Ember Pass](https://ember-pass.onrender.com/)** · [Online co-op and 1v1](https://ember-pass.onrender.com/#online)
 
-Win a duel on the bridge, command an army across four lanes and take six keeps. Defend the gate in Last Stand solo, on one keyboard or with a friend online. You can also fight a private 1v1 duel.
+Win a duel on the bridge, command an army across four lanes and take six keeps. Defend the gate in Last Stand solo, on one keyboard or with up to three friends online. You can also fight a private 1v1 duel.
 
 The updated campaign map shows your next objective, captures, stars and upgrades. Online 1v1 matches cycle through six battlefields, from the snow at Icewatch to the firelit Ash Citadel. Scenery changes between rounds without changing troop abilities or the layout of the four lanes.
 
-## Online Last Stand for two
+## Online Last Stand for 2–4 players
 
 1. Open **[Online play](https://ember-pass.onrender.com/#online)** and choose **Create co-op room** under Last Stand, or press **S** in the online menu.
-2. Send your friend the six-character room code or choose **Copy invite**. Your friend opens the link or selects **Join by code** and enters the code. A code works for either multiplayer mode.
-3. Both choose an army and press **Ready**. You each control all eight units with your own supply, powers and banner. You defend one six-point gate together. Crossings earn one supply for the commander who sent that troop.
-4. Mint diamonds mark your ally's troops. Press **G** to ping a lane. Try covering two lanes each and sending archers to support each other.
-5. After each wave, vote for one shared reward. The next wave starts after both votes or 15 seconds. The deciding vote alternates between players. A single vote counts if time runs out, and without votes the third reward wins. Both commanders keep surviving troops. Watch for the Warden every fourth wave.
-6. After defeat, choose **Play again** to keep the same room. Leaving ends the run for both players. A lost connection pauses the game for up to 20 seconds after the server detects it. Reload the same tab to reconnect.
+2. Send your friends the six-character room code or choose **Copy invite**. Each friend opens the link or selects **Join by code** and enters the code. A code works for either multiplayer mode.
+3. Choose an army and press **Ready** once everyone has joined. At least two players are needed. The roster locks at countdown, when all connected players are ready. A party of two, three or four faces 10, 14 or 17 enemies in the opening wave. Larger teams face tougher enemies and Wardens. You each control all eight units with your own supply, powers and banner. You defend one six-point gate together. Crossings earn one supply for the commander who sent that troop.
+4. Colored diamonds match your allies to their troops. Press **G** to ping a lane. Try dividing the four lanes and sending archers to support each other.
+5. After each wave, vote for one shared reward. The next wave starts after everyone votes or 15 seconds. The most votes win. Ties follow seat order starting from a rotating captain. A single vote counts if time runs out, and without votes the third reward wins. All commanders keep surviving troops. Watch for the Warden every fourth wave.
+6. After defeat, choose **Play again** to keep the same room. Leaving ends the run for the whole team. A lost connection pauses the game for up to 20 seconds after the server detects it. Reload the same tab to reconnect.
 
 Online records are saved locally in each browser, separately from solo and keyboard co-op. Campaign upgrades and styles stay out of network matches.
 
@@ -68,7 +68,7 @@ Clicking a card and then a lane also deploys a troop. Press V or click the right
 
 ## Optional GitHub Pages edition
 
-To serve the campaign and Last Stand on GitHub Pages, use the [branch publishing setup](https://docs.github.com/en/pages/getting-started-with-github-pages/configuring-a-publishing-source-for-your-github-pages-site) with the main branch and root folder. The static index.html reads the local artwork, audio and client code. Choosing Online 1v1 opens the [live multiplayer lobby](https://ember-pass.onrender.com/#online) on Render. Each site's solo progress stays in that site's browser storage.
+To serve the campaign and Last Stand on GitHub Pages, use the [branch publishing setup](https://docs.github.com/en/pages/getting-started-with-github-pages/configuring-a-publishing-source-for-your-github-pages-site) with the main branch and root folder. The static index.html reads the local artwork, audio and client code. Choosing Online opens the [live multiplayer lobby](https://ember-pass.onrender.com/#online) on Render. Each site's solo progress stays in that site's browser storage.
 
 ## Run locally
 
@@ -87,7 +87,7 @@ Run `npm run offline` to generate a standalone `EmberPass.html` for solo play. T
 ## Project layout
 
 - `server.js` manages seats, invitations, ready checks, reconnects, rematches and the simulation clock.
-- `survival.js` runs the two-player Last Stand simulation and reward votes. `coop.test.js` checks the shared gate, each army pairing, voting, room handling and reconnects.
+- `survival.js` runs the 2–4 player Last Stand simulation and reward votes. `coop.test.js` checks the shared gate, each army pairing, voting, room handling and reconnects.
 - `arena.js` handles movement, troop stats, attacks, supply, cooldowns and scoring. Clients send orders. The server simulates battles at 60 steps per second and broadcasts snapshots 15 times per second.
 - `client.js` contains the canvas renderer, sound, controls, campaign, Last Stand and online interface.
 - `build.js` assembles `page.html` and the numbered art and audio chunks in `assets/`. Keep the chunks in their original order.

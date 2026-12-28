@@ -29,7 +29,7 @@ function makeServer(){
  })
  const send=(ws,value)=>{if(ws?.readyState===1&&ws.bufferedAmount<128000)ws.send(JSON.stringify(value))}
  const broadcast=(r,value)=>r.seats.forEach(s=>send(s.ws,value))
- const connected=r=>r.seats.length===2&&r.seats.every(s=>s.ws)
+ const connected=r=>r.seats.length>=2&&r.seats.every(s=>s.ws)
  function info(r){
   broadcast(r,{type:'room',coop:r.coop,phase:r.phase,round:r.round,code:r.code,players:r.seats.map(s=>({house:s.house,ready:s.ready,wins:s.wins,online:!!s.ws})),
    countdown:Math.ceil(r.count/60),winner:r.winner,reason:r.reason})
@@ -46,12 +46,21 @@ function makeServer(){
  }
  function leave(r,i){
   if(!rooms.has(r.code))return
-  let other=r.seats[1-i]
-  if(!other?.ws)return remove(r,'Room closed')
   if(r.coop){
-   if(r.phase==='play'){snapshot(r);finish(r,-1,'Your ally left the battle')}
-   return remove(r,'Your ally left. Create a new room to play again.')
+   if(r.phase==='lobby'){
+    r.seats.splice(i,1)
+    if(!r.seats.length)return remove(r,'Room closed')
+    // Keep the invite valid and ask everyone to confirm the new roster.
+    r.seats.forEach((s,j)=>{
+     s.ready=false
+     if(j>=i)assign(r,s,j)
+    })
+    return info(r)
+   }
+   if(r.phase==='play'){snapshot(r);finish(r,-1,'A teammate left the battle')}
+   return remove(r,'A teammate left. Create a new room to play again.')
   }
+  if(!r.seats[1-i]?.ws)return remove(r,'Room closed')
   if(r.phase==='play')finish(r,1-i,'Opponent left the battle')
   remove(r,r.phase==='over'?'Opponent left the room':'Your friend left. Create another room to play again.')
  }
@@ -70,19 +79,28 @@ function makeServer(){
  }
  function snapshot(r){
   const data=r.game.snapshot()
+  if(r.coop){
+   const frame=JSON.stringify({type:'frame',...data})
+   for(const {ws} of r.seats)if(ws?.readyState===1&&ws.bufferedAmount<128000)ws.send(frame)
+   return
+  }
   r.seats.forEach((s,i)=>{
-   const teams=r.coop?data.teams:data.teams.map((a,n)=>n===i?a:{flag:a.flag,house:a.house,kills:a.kills,sent:a.sent})
+   const teams=data.teams.map((a,n)=>n===i?a:{flag:a.flag,house:a.house,kills:a.kills,sent:a.sent})
    send(s.ws,{type:'frame',...data,teams})
   })
  }
+ function assign(r,s,index){
+  send(s.ws,{type:'seat',coop:r.coop,code:r.code,index,key:s.key})
+ }
  sockets.on('connection',ws=>{
-  let r,seat,idx,windowStart=0,n=0
+  let r,seat,windowStart=0,n=0
   const reject=message=>{send(ws,{type:'error',message});ws.close(1008)}
   ws.alive=true;ws.on('pong',()=>ws.alive=true);ws.on('error',()=>ws.terminate())
   const timeout=setTimeout(()=>{if(!seat)ws.close(1008)},8000)
   ws.on('close',()=>{
    clearTimeout(timeout)
    if(!seat||seat.ws!==ws||rooms.get(r.code)!==r)return
+   if(r.phase==='lobby'||r.phase==='over')seat.ready=false
    seat.ws=null;seat.until=Date.now()+20000;info(r)
   })
   ws.on('message',(payload,binary)=>{
@@ -106,18 +124,20 @@ function makeServer(){
       seat=r.seats.find(s=>s.key===m.key)
       if(!seat||!seat.ws&&seat.until<=now)return reject('Your seat has expired.')
       if(seat.ws){seat.ws.close(4000)}
-     }else if(r.seats.length===2)return reject('Both seats are taken. Try another room.')
+     }else if(r.seats.length>=(r.coop?4:2))return reject(r.coop?'All four seats are taken. Try another room.':'Both seats are taken. Try another room.')
+     else if(r.phase!=='lobby')return reject('This run has already started. Join a new room.')
     }else return reject('Create a room or enter a code.')
     if(!seat){
      seat={key:randomBytes(24).toString('hex'),ready:false,wins:0,house:[0,1,2].includes(m.house)?m.house:0}
      r.seats.push(seat)
     }
-    seat.ws=ws;idx=r.seats.indexOf(seat)
-    send(ws,{type:'seat',coop:r.coop,code:r.code,index:idx,key:seat.key})
+    seat.ws=ws
+    assign(r,seat,r.seats.indexOf(seat))
     info(r);if(r.game)snapshot(r)
     return
    }
    if(seat.ws!==ws||rooms.get(r.code)!==r)return
+   const idx=r.seats.indexOf(seat)
    if(m.op==='leave'){seat.ws=null;ws.close(1000);leave(r,idx);return}
    if(m.op==='ping'){send(ws,{type:'pong'});return}
    r.updated=now

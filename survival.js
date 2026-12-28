@@ -1,5 +1,5 @@
 'use strict'
-// Two commanders defend one gate. This simulation only advances while both seats are connected.
+// The roster is locked at countdown. Reconnecting never rerolls a wave.
 const types=[['Guard',2,100,16,35,34],['Archer',3,54,16,34,205],['Knight',4,146,21,40,39],['Pike',3,82,18,33,66],
  ['Rider',4,122,19,72,44],['Mage',5,66,27,30,155],['Ram',6,230,18,25,40],['Catapult',6,72,51,24,285]]
 const sameRank=(a,b)=>(a===1)===(b===1)&&(a===7)===(b===7),frontLine=k=>k!==1&&k!==5&&k!==7
@@ -15,29 +15,37 @@ const waves=[
  [3,2,0,4,1,2,1,4,3,5,2,0,7,6,0,1,2,4,3,1,0,5]
 ]
 module.exports=function survival(houses){
+ const size=houses.length,extraPlayers=size-2
+ const reinforcements=1+.35*extraPlayers,durability=1+.10*extraPlayers
  const teams=houses.map(house=>({house,mana:7,power:65,flag:-1,lock:0,pending:null,kills:0,sent:0}))
  const hp=[6,6]
  const r={n:1,stage:0,age:0,plan:[],total:0,cleared:0,boost:[0,0,0],comets:0,heat:0,gifts:null,
-  votes:[null,null],captain:0,lastGift:null}
+  votes:[],captain:0,lastGift:null}
  let units=[],shots=[],time=0,serial=0,eventsOut=[],outcome=null,draftTicks=0,ticks=0
 
  function add(owner,l,k,x=owner<0?932:68,elite=false){
   const army=teams[owner]
-  const scale=army?(1+r.boost[1]*.15)*(army.house===0?1.15:1):1+(r.n-1)*.093
-  const max=elite?250+r.n*25:Math.round(types[k][2]*scale)
+  // After the first Warden, compensate for extra simultaneous area strikes.
+  const enemyScale=durability*(1+(r.n-1)*.093+extraPlayers*Math.max(0,r.n-4)*.05)
+  const scale=army?(1+r.boost[1]*.15)*(army.house===0?1.15:1):enemyScale
+  const max=elite?Math.round((250+r.n*25)*(1+.30*extraPlayers)):Math.round(types[k][2]*scale)
   units.push({id:++serial,d:army?1:-1,owner,l,k,x,max,h:max,cd:0,hit:0,charge:true,walk:false,elite})
  }
  function startWave(){
   const t=(r.n-1)%8
   r.stage=[0,2,1,5,3,2,4,5][t]
-  r.gifts=null;r.votes=[null,null];r.age=0;r.captain=(r.n-1)%2
+  r.gifts=null;r.votes=Array(size).fill(null);r.age=0;r.captain=(r.n-1)%size
   const group=waves[t].slice()
   // At higher waves preserve each front's identity while limiting the number of active units.
   const count=r.n<=8?group.length:Math.min(34,22+r.n-8)
   while(group.length<count)group.push([2,4,3,5,6,1,2,7][group.length%8])
-  const first=Math.floor(Math.random()*4),interval=Math.max(.84,1.92-.125*r.n)
+  // Repeat the wave's own roster. More enemies arrive within the same time
+  // window, with a separate opening lane for each commander.
+  const total=Math.round(count*reinforcements)
+  while(group.length<total)group.push(group[group.length-count])
+  const first=Math.floor(Math.random()*4),interval=Math.max(.84,1.92-.125*r.n)*((count-2)/(total-size))
   r.plan=group.map((k,i)=>({
-   l:(first+i%4*(Math.floor(i/4)%2?3:1))%4,k,at:i<2?0:round((i-1)*interval),elite:r.n%4===0&&i===1
+   l:(first+i%4*(Math.floor(i/4)%2?3:1))%4,k,at:i<size?0:round((i-size+1)*interval),elite:r.n%4===0&&i===1
   }))
   r.total=group.length
   spawnWave()
@@ -60,8 +68,14 @@ module.exports=function survival(houses){
   draftTicks=15*60
  }
  function resolveVote(){
-  // A lone vote still counts. Neither player's absence may stall the game indefinitely.
-  const choice=r.votes[r.captain]??r.votes[1-r.captain]??2
+  // Plurality wins. Resolve ties in seat order from the rotating captain.
+  const tally=[0,0,0]
+  for(const vote of r.votes)if(vote!==null)tally[vote]++
+  let choice=2
+  for(let j=0;j<size;j++){
+   const vote=r.votes[(r.captain+j)%size]
+   if(vote!==null&&tally[vote]===Math.max(...tally)){choice=vote;break}
+  }
   const gift=r.lastGift=r.gifts[choice]
   if(gift===0)r.boost[0]++
   if(gift===1){
@@ -101,7 +115,7 @@ module.exports=function survival(houses){
   for(const u of units)if(u.d===1&&u.l===boss.l)hurt(u,48,-1,8)
  }
  function order(i,{op,l,k,wave}){
-  if(outcome!==null||!(i===0||i===1))return
+  if(outcome!==null||!Number.isInteger(i)||i<0||i>=size)return
   if(r.gifts){
    if(op==='vote'&&wave===r.n&&Number.isInteger(k)&&k>=0&&k<3){
     r.votes[i]=k
@@ -148,8 +162,8 @@ module.exports=function survival(houses){
    a.power=Math.min(100,a.power+(4+r.comets)*dt+1e-10)
    a.lock=a.lock<=dt+1e-8?0:a.lock-dt
   }
-  const first=ticks++%2
-  deployPending(first);deployPending(1-first)
+  const first=ticks++%size
+  for(let j=0;j<size;j++)deployPending((first+j)%size)
   r.age+=dt
   spawnWave()
   channelWarden(dt)
