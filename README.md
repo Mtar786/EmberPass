@@ -1,10 +1,21 @@
 # Ember Pass
 
-**[Play Ember Pass](https://ember-pass.onrender.com/)** · [Challenge a friend](https://ember-pass.onrender.com/#online)
+**[Play Ember Pass](https://ember-pass.onrender.com/)** · [Online co-op and 1v1](https://ember-pass.onrender.com/#online)
 
-Win a duel on the bridge, command an army across four lanes and take six keeps. Play solo, see how long you survive in Last Stand or challenge a friend in a private real-time match.
+Win a duel on the bridge, command an army across four lanes and take six keeps. Defend the gate in Last Stand solo, on one keyboard or with a friend online. You can also fight a private 1v1 duel.
 
-The updated campaign map shows your next objective, captures, stars and upgrades. Online matches cycle through six battlefields, from the snow at Icewatch to the firelit Ash Citadel. Scenery changes between rounds without changing troop abilities or the layout of the four lanes.
+The updated campaign map shows your next objective, captures, stars and upgrades. Online 1v1 matches cycle through six battlefields, from the snow at Icewatch to the firelit Ash Citadel. Scenery changes between rounds without changing troop abilities or the layout of the four lanes.
+
+## Online Last Stand for two
+
+1. Open **[Online play](https://ember-pass.onrender.com/#online)** and choose **Create co-op room** under Last Stand, or press **S** in the online menu.
+2. Send your friend the six-character room code or choose **Copy invite**. Your friend opens the link or selects **Join by code** and enters the code. A code works for either multiplayer mode.
+3. Both choose an army and press **Ready**. You each control all eight units with your own supply, powers and banner. You defend one six-point gate together. Crossings earn one supply for the commander who sent that troop.
+4. Mint diamonds mark your ally's troops. Press **G** to ping a lane. Try covering two lanes each and sending archers to support each other.
+5. After each wave, vote for one shared reward. The next wave starts after both votes or 15 seconds. The deciding vote alternates between players. A single vote counts if time runs out, and without votes the third reward wins. Both commanders keep surviving troops. Watch for the Warden every fourth wave.
+6. After defeat, choose **Play again** to keep the same room. Leaving ends the run for both players. A lost connection pauses the game for up to 20 seconds after the server detects it. Reload the same tab to reconnect.
+
+Online records are saved locally in each browser, separately from solo and keyboard co-op. Campaign upgrades and styles stay out of network matches.
 
 ## Siege and conquest
 
@@ -20,10 +31,10 @@ From the map, press **A** to choose an army, then **C** to change its appearance
 
 Press **C** on the campaign map to play Last Stand together on one keyboard. Player one uses the normal controls and handles powers, upgrades and menus. Player two changes lane with **W/S**, picks a troop with **A/D** and deploys with **G**. Both players share supply. Player two can deploy immediately when the gate and supply allow. Only player one queues orders. Solo and co-op records are separate.
 
-## Play with a friend
+## Private 1v1
 
-1. Open the running game in your browser and select **Online 1v1** on the title screen or campaign map.
-2. Choose **Create room**, then **Copy invite**. Send the link to one friend. They can also choose **Join by code** on the same game site and enter your six-character code.
+1. Open the running game in your browser and select **Online play** on the title screen or campaign map.
+2. Choose **Create 1v1 room**, then **Copy invite**. Send the link to one friend. They can also choose **Join by code** on the same game site and enter your six-character code.
 3. Pick your armies and press **Ready**. After a three-second countdown, both players command from the left. Your opponent appears in red.
 4. Deal six gate damage, or lead when the 100-second timer runs out. A tie goes to sudden death. After one minute of overtime, an unbroken tie ends in a draw.
 5. Choose **Rematch** to keep the series score. You can change armies between rounds.
@@ -50,9 +61,10 @@ The server serves the game and handles WebSocket matches on the same port. Run a
 | Cast selected power | X | X |
 | Cancel queued order | Q | Y |
 | Field guide | H | Back |
+| Ping a lane in online co-op | G | Right stick |
 | Leave or concede | Esc | B |
 
-Clicking a card and then a lane also deploys a troop. Press V or click the right stick from the title or map for online play. Use Enter to create a room, J to join and C to copy a room link. Online battles continue while viewing the help panel. If a connection drops, the server holds the match for up to 20 seconds after detecting the disconnect. Refresh the same tab to recover your seat.
+Clicking a card and then a lane also deploys a troop. Press V or click the right stick from the title or map for online play. Use Enter to create a duel or S for online co-op, J to join and C to copy a room link. Online battles continue while viewing the help panel. If a connection drops, the server holds the match for up to 20 seconds after detecting the disconnect. Refresh the same tab to recover your seat.
 
 ## Optional GitHub Pages edition
 
@@ -75,6 +87,7 @@ Run `npm run offline` to generate a standalone `EmberPass.html` for solo play. T
 ## Project layout
 
 - `server.js` manages seats, invitations, ready checks, reconnects, rematches and the simulation clock.
+- `survival.js` runs the two-player Last Stand simulation and reward votes. `coop.test.js` checks the shared gate, each army pairing, voting, room handling and reconnects.
 - `arena.js` handles movement, troop stats, attacks, supply, cooldowns and scoring. Clients send orders. The server simulates battles at 60 steps per second and broadcasts snapshots 15 times per second.
 - `client.js` contains the canvas renderer, sound, controls, campaign, Last Stand and online interface.
 - `build.js` assembles `page.html` and the numbered art and audio chunks in `assets/`. Keep the chunks in their original order.

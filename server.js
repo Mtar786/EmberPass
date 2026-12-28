@@ -3,6 +3,7 @@ const http=require('node:http')
 const {randomBytes,randomInt}=require('node:crypto')
 const {WebSocketServer}=require('ws')
 const createArena=require('./arena')
+const createSurvival=require('./survival')
 const html=Buffer.from(require('./build')(true))
 const alphabet='ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
 function makeServer(){
@@ -30,7 +31,7 @@ function makeServer(){
  const broadcast=(r,value)=>r.seats.forEach(s=>send(s.ws,value))
  const connected=r=>r.seats.length===2&&r.seats.every(s=>s.ws)
  function info(r){
-  broadcast(r,{type:'room',phase:r.phase,round:r.round,code:r.code,players:r.seats.map(s=>({house:s.house,ready:s.ready,wins:s.wins,online:!!s.ws})),
+  broadcast(r,{type:'room',coop:r.coop,phase:r.phase,round:r.round,code:r.code,players:r.seats.map(s=>({house:s.house,ready:s.ready,wins:s.wins,online:!!s.ws})),
    countdown:Math.ceil(r.count/60),winner:r.winner,reason:r.reason})
  }
  function remove(r,reason){
@@ -39,7 +40,7 @@ function makeServer(){
  }
  function finish(r,i,reason){
   r.phase='over';r.winner=i;r.reason=reason
-  if(i!==-1)r.seats[i].wins++
+  if(!r.coop&&i!==-1)r.seats[i].wins++
   r.seats.forEach(s=>s.ready=false)
   r.updated=Date.now();info(r)
  }
@@ -47,6 +48,10 @@ function makeServer(){
   if(!rooms.has(r.code))return
   let other=r.seats[1-i]
   if(!other?.ws)return remove(r,'Room closed')
+  if(r.coop){
+   if(r.phase==='play'){snapshot(r);finish(r,-1,'Your ally left the battle')}
+   return remove(r,'Your ally left. Create a new room to play again.')
+  }
   if(r.phase==='play')finish(r,1-i,'Opponent left the battle')
   remove(r,r.phase==='over'?'Opponent left the room':'Your friend left. Create another room to play again.')
  }
@@ -58,7 +63,7 @@ function makeServer(){
   else return
   if(connected(r)&&r.seats.every(t=>t.ready)){
    r.round++;r.phase='count';r.count=180;r.reason='';r.winner=null
-   r.game=createArena(r.seats.map(t=>t.house))
+   r.game=(r.coop?createSurvival:createArena)(r.seats.map(t=>t.house))
   }
   info(r)
   if(r.phase==='count')snapshot(r)
@@ -66,7 +71,7 @@ function makeServer(){
  function snapshot(r){
   const data=r.game.snapshot()
   r.seats.forEach((s,i)=>{
-   const teams=data.teams.map((a,n)=>n===i?a:{flag:a.flag,house:a.house,kills:a.kills,sent:a.sent})
+   const teams=r.coop?data.teams:data.teams.map((a,n)=>n===i?a:{flag:a.flag,house:a.house,kills:a.kills,sent:a.sent})
    send(s.ws,{type:'frame',...data,teams})
   })
  }
@@ -92,14 +97,14 @@ function makeServer(){
      if(rooms.size>=100)return reject('All rooms are busy. Try again later.')
      let code
      do{code=Array.from({length:6},()=>alphabet[randomInt(alphabet.length)]).join('')}while(rooms.has(code))
-     r={code,phase:'lobby',seats:[],count:0,round:0,updated:now}
+     r={code,coop:m.coop===true,phase:'lobby',seats:[],count:0,round:0,updated:now}
      rooms.set(code,r)
     }else if(m.op==='join'||m.op==='resume'){
-     r=rooms.get(m.code)
+     r=typeof m.code==='string'&&rooms.get(m.code.trim().toUpperCase())
      if(!r)return reject('Room not found. Check the code or create a room.')
      if(m.op==='resume'){
       seat=r.seats.find(s=>s.key===m.key)
-      if(!seat)return reject('Your seat has expired.')
+      if(!seat||!seat.ws&&seat.until<=now)return reject('Your seat has expired.')
       if(seat.ws){seat.ws.close(4000)}
      }else if(r.seats.length===2)return reject('Both seats are taken. Try another room.')
     }else return reject('Create a room or enter a code.')
@@ -108,7 +113,7 @@ function makeServer(){
      r.seats.push(seat)
     }
     seat.ws=ws;idx=r.seats.indexOf(seat)
-    send(ws,{type:'seat',code:r.code,index:idx,key:seat.key})
+    send(ws,{type:'seat',coop:r.coop,code:r.code,index:idx,key:seat.key})
     info(r);if(r.game)snapshot(r)
     return
    }
@@ -118,6 +123,12 @@ function makeServer(){
    r.updated=now
    if(r.phase==='lobby'||r.phase==='over')return lobby(r,idx,m)
    if(connected(r)&&r.phase==='play'){
+    if(r.coop&&m.op==='mark'&&Number.isInteger(m.l)&&m.l>=0&&m.l<4){
+     if(now-(seat.lastMark||0)>=1800){
+      seat.lastMark=now;broadcast(r,{type:'mark',index:idx,l:m.l})
+     }
+     return
+    }
     const reason=r.game.order(idx,m)
     if(reason)send(ws,{type:'miss',reason})
    }
@@ -143,7 +154,7 @@ function makeServer(){
      r.game.step()
      const winner=r.game.outcome
      if(tick%4===0||winner!==null)snapshot(r)
-     if(winner!==null)finish(r,winner,winner===-1?'Overtime ended level':'')
+     if(winner!==null)finish(r,winner,r.coop?'The gate has fallen':winner===-1?'Overtime ended level':'')
     }
    }
   }
