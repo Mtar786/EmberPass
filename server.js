@@ -117,7 +117,10 @@ function makeServer(){
    if(m.op==='ping'){send(ws,{type:'pong'});return}
    r.updated=now
    if(r.phase==='lobby'||r.phase==='over')return lobby(r,idx,m)
-   if(connected(r)&&r.phase==='play')r.game.order(idx,m)
+   if(connected(r)&&r.phase==='play'){
+    const reason=r.game.order(idx,m)
+    if(reason)send(ws,{type:'miss',reason})
+   }
   })
  })
  let prev=performance.now(),acc=0,tick=0

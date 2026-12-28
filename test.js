@@ -9,7 +9,7 @@ test('both seats can deploy guard and archer in one tick, orders cost supply, ra
  const game=play([0,0])
  for(let i=0;i<2;i++){
   for(let k of [1,0])game.order(i,{op:'deploy',k,l:0})
-  game.order(i,{op:'deploy',k:6,l:1})
+  game.order(i,{op:'deploy',k:8,l:1})
   game.order(i,{op:'deploy',k:0,l:-1})
   game.order(i,{op:'deploy',k:5,l:0})
   game.order(i,{op:'rally',l:2})
@@ -29,14 +29,14 @@ test('both seats can deploy guard and archer in one tick, orders cost supply, ra
  }
 })
 test('switching seats mirrors gates and results for all nine army pairings',()=>{
- function trial(a,b,swap){
+ function trial(a,b,swap,siege){
   let match=play(swap?[b,a]:[a,b])
   for(let tick=0;tick<9700&&match.outcome===null;tick++){
    if(tick%90===0)for(let i=0;i<2;i++){
     let j=tick/90,d=swap?1-i:i,l=(j*3+i)%4
-    match.order(d,{op:'deploy',l,k:(j+i)%6})
+    match.order(d,{op:'deploy',l,k:(j+i)%(siege?8:6)})
     if(j%4===0)match.order(d,{op:'rally',l})
-    if(j%7===0)match.order(d,{op:'strike',l})
+    if(j%7===0)match.order(d,{op:'strike',l,k:siege?(j+i)%3:0})
    }
    match.step()
   }
@@ -44,13 +44,89 @@ test('switching seats mirrors gates and results for all nine army pairings',()=>
   assert.notEqual(outcome,null)
   return [swap?hp.reverse():hp,time,swap&&outcome>=0?1-outcome:outcome]
  }
- for(let a=0;a<3;a++)for(let b=0;b<3;b++)assert.deepEqual(trial(a,b,true),trial(a,b,false))
+ for(let siege of [false,true])for(let a=0;a<3;a++)for(let b=0;b<3;b++)
+  assert.deepEqual(trial(a,b,true,siege),trial(a,b,false,siege))
 })
 test('same-army idle games end in a draw instead of running forever',()=>{
  for(let i=0;i<3;i++){
   const g=play([i,i])
   for(let j=0;j<9700;j++)g.step()
   assert.equal(g.outcome,-1)
+ }
+})
+
+function advanceTicks(game,n){
+ for(let j=0;j<n;j++)game.step()
+}
+test('a ram costs six supply and removes two points from the opposing gate',()=>{
+ for(let i of [0,1]){
+  const g=play([2,2])
+  g.order(i,{op:'deploy',k:6,l:0})
+  let s=g.snapshot()
+  assert.equal(s.teams[i].mana,1)
+  assert.equal(s.units.at(-1)[5],230)
+  advanceTicks(g,2100)
+  s=g.snapshot()
+  assert.deepEqual(s.hp,i?[4,6]:[6,4])
+  assert.deepEqual(s.events.filter(e=>e[0]==='gate'),[['gate',i?-1:1,0,2]])
+ }
+})
+test('catapult boulders travel before striking and splash nearby troops in the target lane',()=>{
+ const g=play([2,2])
+ g.order(0,{op:'deploy',k:7,l:0})
+ assert.equal(g.snapshot().teams[0].mana,1)
+ for(let j=0;j<2;j++)g.order(1,{op:'deploy',k:0,l:0})
+ advanceTicks(g,430)
+ const shot=g.snapshot().shots.find(s=>s[1]===7)
+ assert.ok(shot)
+ assert.ok(Math.abs(shot[6]-285/365)<.01)
+ advanceTicks(g,270)
+ const s=g.snapshot(),guards=s.units.filter(u=>u[1]===-1&&u[2]===0)
+ assert.deepEqual(guards.map(u=>u[6]),[1,100-51*.65])
+ assert.equal(s.events.filter(e=>e[0]==='hit'&&e[1]===7&&e[3]===0).length,3)
+})
+test('Meteor remains the default, Volley covers neighboring lanes only, invalid or empty casts keep power',()=>{
+ for(let i of [0,1])for(let volley of [false,true]){
+  const g=play([2,2])
+  const cast={op:'strike',l:1}
+  if(volley)cast.k=1
+  advanceTicks(g,750)
+  g.snapshot()
+  g.order(i,cast)
+  assert.equal(g.snapshot().teams[i].power,100)
+  for(let l=0;l<4;l++)g.order(1-i,{op:'deploy',l,k:0})
+  for(let k of [null,-1,3,1.5,'1'])g.order(i,{...cast,k})
+  assert.equal(g.snapshot().teams[i].power,100)
+  g.order(i,cast)
+  g.order(i,cast)
+  const s=g.snapshot()
+  assert.equal(s.teams[i].power,0)
+  assert.deepEqual(s.events.filter(e=>e[0]==='cast'),[['cast',i?-1:1,1,+volley]])
+  assert.deepEqual(s.units.filter(u=>u[0]>10).map(u=>Math.max(0,u[6])),volley?[40,40,40,100]:[100,0,100,100])
+ }
+})
+test('reinforcements spawn together for free only when both ranks are open, even alongside a catapult',()=>{
+ for(let k of [0,1,7]){
+  const g=play([2,2])
+  const cast={op:'strike',k:2,l:0}
+  advanceTicks(g,750)
+  g.order(1,{op:'deploy',k,l:0})
+  if(k!==7){
+   g.order(1,cast)
+   const blocked=g.snapshot()
+   assert.equal(blocked.teams[1].power,100)
+   assert.equal(blocked.teams[1].sent,1)
+   assert.ok(!blocked.events.some(e=>e[0]==='cast'))
+   advanceTicks(g,60)
+  }
+  const mana=g.snapshot().teams[1].mana
+  g.order(1,cast)
+  const s=g.snapshot()
+  assert.deepEqual(s.units.slice(-2).map(u=>u.slice(1,5)),[[-1,0,2,932],[-1,0,1,932]])
+  assert.equal(s.teams[1].power,0)
+  assert.equal(s.teams[1].sent,3)
+  assert.equal(s.teams[1].mana,mana)
+  assert.deepEqual(s.events,[['cast',-1,0,2]])
  }
 })
 test('private room, full/invalid code, reconnect, frozen clock, forfeit and cleanup',{timeout:15000},async t=>{
@@ -93,6 +169,8 @@ test('private room, full/invalid code, reconnect, frozen clock, forfeit and clea
  b.send('deploy',{k:4,l:3})
  const frame=await a.until('frame',m=>m.teams[1].sent===1)
  assert.equal(frame.teams[1].mana,undefined)
+ a.send('deploy',{k:7,l:3})
+ await b.until('frame',m=>m.units.some(u=>u[1]===1&&u[3]===7&&u[2]===3))
  b.ws.terminate()
  await a.until('room',m=>m.players[1]?.online===false)
  let g=rooms.get(code).game,stamp=g.snapshot().time
@@ -140,3 +218,42 @@ test('campaign Warden medals, online arena rotation and recovery before lobby sy
  assert.equal(sockets[1].last.code,'ABCDEF')
 })
 
+
+test('campaign paths, save compatibility, commander orders, siege, interrupts and shared keyboard',()=>{
+ const {readFileSync}=require('node:fs'),{runInNewContext}=require('node:vm')
+ const source=readFileSync(require.resolve('./client.js'),'utf8')
+ const ctx=new Proxy({},{get:()=>()=>ctx}),canvas={getContext:()=>ctx}
+ let data={ember4:JSON.stringify({house:0,won:[1,2,3,4],level:[1,1,0],coins:3})}
+ const browser={hosted:false,document:{querySelector:()=>canvas,createElement:()=>canvas},requestAnimationFrame(){},
+  localStorage:{getItem:k=>data[k]??null,setItem(k,v){data[k]=v}},assert}
+ runInNewContext(source+`
+ chapter=null
+ assert(!damagedSave);assert.equal(save.won.length,4)
+ assert(unlocked(4,[1])&&unlocked(3,[2])&&!unlocked(5,[0,1,3,4]))
+ stage=4;reset();assert.equal(mana,8);assert.equal(power,75);assert.equal(count(),8)
+ state='play';units=[];power=100;lane=1
+ for(let l=0;l<4;l++)add(-1,l,2)
+ key('KeyE');key('KeyX')
+ assert.equal(power,0)
+ for(let u of units)assert.equal(u.max-u.h,u.l<3?60:0)
+ key('KeyE');power=100;key('KeyX')
+ assert.equal(mana,8);assert.equal(units.length,6);assert.equal(power,0)
+ power=100;key('KeyX');assert.equal(power,100)
+ units=[];add(1,1,6,931.95);advance(1/60);assert.equal(hp[1],4)
+ units=[];add(-1,3,2,600,true);add(1,3,0,500)
+ units[0].h=100;channelWarden(.01);assert(units[0].cast>3);channelWarden(3.6)
+ assert(units[1].ice>1)
+ units=[];stage=5;add(-1,1,2,600,true);add(1,1,0,500)
+ units[0].h=90;channelWarden(.01);command=0;special();channelWarden(4)
+ assert.equal(units.length,1);assert.equal(units[0].h,units[0].max)
+ goMap();key('KeyC');assert(stand.partner);assert.equal(mana,9);assert.equal(power,65)
+ key('KeyG');assert.equal(state,'play');assert.equal(mana,6);assert.equal(lane,1)
+ assert(units.some(u=>u.l===2&&u.k===1&&u.d===1))
+ key('KeyD');key('KeyW');key('KeyG');assert.equal(mana,2);assert.equal(choice,0)
+ key('KeyP');key('KeyG');assert.equal(mana,2);key('KeyP')
+ assert.equal(regaliaId(),0);cycleRegalia();assert.equal(regaliaId(),1)
+ net={};assert.equal(regaliaId(),0);net=null
+ draw()
+ `,browser)
+ assert.equal(JSON.parse(data.ember4).regalia,1)
+})

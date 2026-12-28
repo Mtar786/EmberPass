@@ -6,12 +6,26 @@ Win a duel on the bridge, command an army across four lanes and take six keeps. 
 
 The updated campaign map shows your next objective, captures, stars and upgrades. Online matches cycle through six battlefields, from the snow at Icewatch to the firelit Ash Citadel. Scenery changes between rounds without changing troop abilities or the layout of the four lanes.
 
+## Siege and conquest
+
+Icewatch opens the road to Starfell, where the Ice Warden guards a bonus of 25 starting power. Briar Glen opens Oakheart, which grants one extra starting supply. Taking Ember Pass and Icewatch also opens Oakheart. Both bonuses apply to subsequent campaign battles. Capture all five before challenging the Ash Warden. At half health a Warden begins casting. Defeat him within 3.5 seconds to interrupt the attack.
+
+Three victories unlock the Mage and Ram. Four unlock the Catapult. A ram deals two gate damage. Protect your catapult while its boulders break up enemy formations. Both cost six supply. All eight units are ready immediately in Last Stand and online.
+
+Press **E** to cycle powers and **X** to spend a full charge. Meteor hits one lane for 105. Volley deals 60 in the chosen lane and each adjacent lane. Reinforce summons a free Knight and Archer together. Choose a lane with a clear gate.
+
+From the map, press **A** to choose an army, then **C** to change its appearance. Silverwing, Royal guard and Phoenix unlock at one, three and six keeps. Styles are cosmetic and stay out of online matches.
+
+## Local co-op
+
+Press **C** on the campaign map to play Last Stand together on one keyboard. Player one uses the normal controls and handles powers, upgrades and menus. Player two changes lane with **W/S**, picks a troop with **A/D** and deploys with **G**. Both players share supply. Player two can deploy immediately when the gate and supply allow. Only player one queues orders. Solo and co-op records are separate.
+
 ## Play with a friend
 
 1. Open the running game in your browser and select **Online 1v1** on the title screen or campaign map.
 2. Choose **Create room**, then **Copy invite**. Send the link to one friend. They can also choose **Join by code** on the same game site and enter your six-character code.
 3. Pick your armies and press **Ready**. After a three-second countdown, both players command from the left. Your opponent appears in red.
-4. Lead six troops through the other gate, or lead when the 100-second timer runs out. A tie goes to sudden death. After one minute of overtime, an unbroken tie ends in a draw.
+4. Deal six gate damage, or lead when the 100-second timer runs out. A tie goes to sudden death. After one minute of overtime, an unbroken tie ends in a draw.
 5. Choose **Rematch** to keep the series score. You can change armies between rounds.
 
 Each player starts with seven supply, six gate points and all troop types. Campaign purchases stay out of online battles. The Frost Guard gain health, the Sun Court gain damage and the Thorn Kin gain supply. Send a guard and an archer to the same lane in either order. The guard takes the lead while the archer fires over the formation.
@@ -28,11 +42,12 @@ The server serves the game and handles WebSocket matches on the same port. Run a
 
 | Action | Keyboard | Gamepad |
 | --- | --- | --- |
-| Change troop | Left / right or 1–6 | D-pad left / right |
+| Change troop | Left / right or 1–8 | D-pad left / right |
 | Change lane | Up / down | D-pad up / down |
 | Deploy | Space | A |
 | Rally a lane | R | LB |
-| Meteor | X | X |
+| Switch commander power | E | RB |
+| Cast selected power | X | X |
 | Cancel queued order | Q | Y |
 | Field guide | H | Back |
 | Leave or concede | Esc | B |
