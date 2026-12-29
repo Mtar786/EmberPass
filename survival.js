@@ -14,12 +14,22 @@ const waves=[
  [0,2,5,3,5,1,2,1,4,5,3,6,0,2,1,7,5,3,2,5],
  [3,2,0,4,1,2,1,4,3,5,2,0,7,6,0,1,2,4,3,1,0,5]
 ]
-module.exports=function survival(houses){
+// In map order: scouts, longbows, cavalry, siege, the Starfell guard and the Citadel.
+// Only the first copy of each late garrison deploys its commander.
+const garrisons=[
+ waves[0],
+ [0,1,0,1,3,0,1,2,1,0,3,1],
+ waves[1],
+ waves[4],
+ [0,2,5,3,1,0,5,1,2,0,3,5,0,2,1,2,5,3],
+ [3,2,0,4,1,2,5,1,6,0,7,2,3,5,4,1,0,2,1,5]
+]
+module.exports=function survival(houses,campaign=false){
  const size=houses.length,extraPlayers=size-2
  const reinforcements=1+.35*extraPlayers,durability=1+.10*extraPlayers
  const teams=houses.map(house=>({house,mana:7,power:65,flag:-1,lock:0,pending:null,kills:0,sent:0}))
  const hp=[6,6]
- const r={n:1,stage:0,age:0,plan:[],total:0,cleared:0,boost:[0,0,0],comets:0,heat:0,gifts:null,
+ const r={campaign,n:1,stage:0,age:0,plan:[],total:0,cleared:0,boost:[0,0,0],comets:0,heat:0,gifts:null,
   votes:[],captain:0,lastGift:null}
  let units=[],shots=[],time=0,serial=0,eventsOut=[],outcome=null,draftTicks=0,ticks=0
 
@@ -28,14 +38,17 @@ module.exports=function survival(houses){
   // After the first Warden, compensate for extra simultaneous area strikes.
   const enemyScale=durability*(1+(r.n-1)*.093+extraPlayers*Math.max(0,r.n-4)*.05)
   const scale=army?(1+r.boost[1]*.15)*(army.house===0?1.15:1):enemyScale
-  const max=elite?Math.round((250+r.n*25)*(1+.30*extraPlayers)):Math.round(types[k][2]*scale)
+  const bossHealth=campaign?(r.n===5?375:500):250+r.n*25
+  const max=elite?Math.round(bossHealth*(1+.30*extraPlayers)):Math.round(types[k][2]*scale)
   units.push({id:++serial,d:army?1:-1,owner,l,k,x,max,h:max,cd:0,hit:0,charge:true,walk:false,elite})
  }
  function startWave(){
   const t=(r.n-1)%8
-  r.stage=[0,2,1,5,3,2,4,5][t]
+  r.stage=campaign?t:[0,2,1,5,3,2,4,5][t]
+  if(campaign)hp[1]=size
   r.gifts=null;r.votes=Array(size).fill(null);r.age=0;r.captain=(r.n-1)%size
-  const group=waves[t].slice()
+  const group=(campaign?garrisons:waves)[t].slice()
+  const warden=campaign?r.n>=5:r.n%4===0
   // At higher waves preserve each front's identity while limiting the number of active units.
   const count=r.n<=8?group.length:Math.min(34,22+r.n-8)
   while(group.length<count)group.push([2,4,3,5,6,1,2,7][group.length%8])
@@ -45,7 +58,7 @@ module.exports=function survival(houses){
   while(group.length<total)group.push(group[group.length-count])
   const first=Math.floor(Math.random()*4),interval=Math.max(.84,1.92-.125*r.n)*((count-2)/(total-size))
   r.plan=group.map((k,i)=>({
-   l:(first+i%4*(Math.floor(i/4)%2?3:1))%4,k,at:i<size?0:round((i-size+1)*interval),elite:r.n%4===0&&i===1
+   l:(first+i%4*(Math.floor(i/4)%2?3:1))%4,k,at:i<size?0:round((i-size+1)*interval),elite:warden&&i===1
   }))
   r.total=group.length
   spawnWave()
@@ -61,6 +74,7 @@ module.exports=function survival(houses){
   r.cleared=r.n
   shots=[]
   for(const a of teams)a.pending=null
+  if(campaign&&r.cleared===garrisons.length){outcome=0;return}
   r.gifts=[r.n%2?0:1,r.n%2?2:3,hp[0]<6?4:5]
   if(r.n%4===0&&hp[0]>=2)r.gifts[0]=6
   if(r.n%3===0)r.gifts[1]=7
@@ -169,12 +183,12 @@ module.exports=function survival(houses){
   channelWarden(dt)
   advance(dt)
   units=units.filter(v=>v.h>0)
-  if(outcome===null&&!r.plan.length&&!units.some(u=>u.d<0))clearWave()
+  if(outcome===null&&(!campaign||hp[1]===0)&&!r.plan.length&&!units.some(u=>u.d<0))clearWave()
  }
  function snapshot(){
   const events=eventsOut;eventsOut=[]
   return {time:round(time),hp:[...hp],teams:teams.map(t=>({...t,mana:round(t.mana),power:Math.floor(t.power),lock:round(t.lock)})),outcome,events,
-   stand:{...r,age:round(r.age),remaining:Math.ceil(draftTicks/60),boost:[...r.boost],votes:[...r.votes]},
+   stand:{...r,age:round(r.age),remaining:Math.ceil(draftTicks/60),boost:[...r.boost],votes:[...r.votes],gifts:r.gifts?.slice()??null},
    units:units.filter(u=>u.h>0).map(u=>[u.id,u.d,u.l,u.k,round(u.x),u.max,round(u.h),round(Math.max(0,u.cd)),round(Math.max(0,u.hit)),Math.sign(u.dx||0),u.owner,u.elite,round(Math.max(0,u.cast||0))]),
    shots:shots.map(s=>[s.id,s.k,round(s.from),round(s.to),s.target.l,round(s.age),round(s.span)])}
  }
@@ -267,10 +281,11 @@ module.exports=function survival(houses){
    do{
     let u=events[i++].u
     if(u.h<=0)continue
-    const damage=u.d===1?0:(u.elite||u.k===6?2:1)
+    const damage=u.d===1&&!campaign?0:(u.elite||u.k===6?2:1)
     eventsOut.push(['gate',u.d,u.l,damage,u.owner])
     u.h=0
     if(u.d===1){
+     if(campaign)hp[1]=Math.max(0,hp[1]-damage)
      const team=teams[u.owner]
      team.mana=Math.min(10,team.mana+1)
     }else hp[0]=Math.max(0,hp[0]-damage)

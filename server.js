@@ -31,7 +31,7 @@ function makeServer(){
  const broadcast=(r,value)=>r.seats.forEach(s=>send(s.ws,value))
  const connected=r=>r.seats.length>=2&&r.seats.every(s=>s.ws)
  function info(r){
-  broadcast(r,{type:'room',coop:r.coop,phase:r.phase,round:r.round,code:r.code,players:r.seats.map(s=>({house:s.house,ready:s.ready,wins:s.wins,online:!!s.ws})),
+  broadcast(r,{type:'room',coop:r.coop,campaign:r.campaign,phase:r.phase,round:r.round,code:r.code,players:r.seats.map(s=>({house:s.house,ready:s.ready,wins:s.wins,online:!!s.ws})),
    countdown:Math.ceil(r.count/60),winner:r.winner,reason:r.reason})
  }
  function remove(r,reason){
@@ -41,6 +41,7 @@ function makeServer(){
  function finish(r,i,reason){
   r.phase='over';r.winner=i;r.reason=reason
   if(!r.coop&&i!==-1)r.seats[i].wins++
+  if(r.campaign&&i===0)r.seats.forEach(s=>s.wins++)
   r.seats.forEach(s=>s.ready=false)
   r.updated=Date.now();info(r)
  }
@@ -72,7 +73,8 @@ function makeServer(){
   else return
   if(connected(r)&&r.seats.every(t=>t.ready)){
    r.round++;r.phase='count';r.count=180;r.reason='';r.winner=null
-   r.game=(r.coop?createSurvival:createArena)(r.seats.map(t=>t.house))
+   const houses=r.seats.map(t=>t.house)
+   r.game=r.coop?createSurvival(houses,r.campaign):createArena(houses)
   }
   info(r)
   if(r.phase==='count')snapshot(r)
@@ -90,7 +92,7 @@ function makeServer(){
   })
  }
  function assign(r,s,index){
-  send(s.ws,{type:'seat',coop:r.coop,code:r.code,index,key:s.key})
+  send(s.ws,{type:'seat',coop:r.coop,campaign:r.campaign,code:r.code,index,key:s.key})
  }
  sockets.on('connection',ws=>{
   let r,seat,windowStart=0,n=0
@@ -115,7 +117,8 @@ function makeServer(){
      if(rooms.size>=100)return reject('All rooms are busy. Try again later.')
      let code
      do{code=Array.from({length:6},()=>alphabet[randomInt(alphabet.length)]).join('')}while(rooms.has(code))
-     r={code,coop:m.coop===true,phase:'lobby',seats:[],count:0,round:0,updated:now}
+     const campaign=m.campaign===true
+     r={code,coop:campaign||m.coop===true,campaign,phase:'lobby',seats:[],count:0,round:0,updated:now}
      rooms.set(code,r)
     }else if(m.op==='join'||m.op==='resume'){
      r=typeof m.code==='string'&&rooms.get(m.code.trim().toUpperCase())
@@ -174,7 +177,10 @@ function makeServer(){
      r.game.step()
      const winner=r.game.outcome
      if(tick%4===0||winner!==null)snapshot(r)
-     if(winner!==null)finish(r,winner,r.coop?'The gate has fallen':winner===-1?'Overtime ended level':'')
+     if(winner!==null){
+      const reason=r.coop?(winner===0?'All six beacons are lit':'The gate has fallen'):winner===-1?'Overtime ended level':''
+      finish(r,winner,reason)
+     }
     }
    }
   }

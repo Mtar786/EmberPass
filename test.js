@@ -257,3 +257,63 @@ test('campaign paths, save compatibility, commander orders, siege, interrupts an
  `,browser)
  assert.equal(JSON.parse(data.ember4).regalia,1)
 })
+
+test('bridge parry, buffered counters, limited supply bonus and campaign-only flare',()=>{
+ const {readFileSync}=require('node:fs'),{runInNewContext}=require('node:vm')
+ const ctx=new Proxy({},{get:()=>()=>ctx}),canvas={getContext:()=>ctx}
+ const browser={hosted:false,document:{querySelector:()=>canvas,createElement:()=>canvas},requestAnimationFrame(){},
+  localStorage:{getItem:()=>null,setItem(){}},assert}
+ runInNewContext(readFileSync(require.resolve('./client.js'),'utf8')+`
+ key('Space');assert.equal(chapter.phase,'clash')
+ for(let j=0;j<100;j++)duelTick(.05)
+ assert.equal(chapter.phase,'open')
+ key('Space')
+ for(let j=0;j<300&&chapter.page==='duel';j++){
+  duelTick(.05)
+  if(chapter.phase==='windup'){key('KeyX');key('Space')}
+ }
+ assert.equal(chapter.page,'won');duelTick(.45)
+ key('Enter');key('Enter')
+ assert(!chapter&&!map&&state==='ready')
+ assert.equal(mana,8)
+ const enemy=units.find(u=>u.l===1&&u.d<0&&u.k===0)
+ key('Space');assert.equal(flare.l,-1)
+ key('ArrowRight');key('Space');assert.equal(flare.l,1)
+ assert.equal(enemy.h,enemy.max-55)
+ assert.equal(kills,1)
+ send(0,0);send(0,1);assert.equal(flare.l,1)
+ reset();assert.equal(flare.l,-1)
+ hp=[6,0];time=65;finish();draw();goMap()
+ stage=0;enter();assert.equal(mana,7)
+ goMap();tryStand();assert.equal(flare,null)
+ `,browser)
+})
+
+test('kingdom spending, heroes, rare events and counterattack rewards stay in campaign',()=>{
+ const {readFileSync}=require('node:fs'),{runInNewContext}=require('node:vm')
+ const ctx=new Proxy({},{get:()=>()=>ctx}),canvas={getContext:()=>ctx}
+ const browser={hosted:false,document:{querySelector:()=>canvas,createElement:()=>canvas},requestAnimationFrame(){},
+  localStorage:{getItem:()=>null,setItem(){}},assert}
+ runInNewContext(readFileSync(require.resolve('./client.js'),'utf8')+`
+ chapter=null;save.won=[0,1];initRealm()
+ key('KeyB');draw();key('Digit1');key('Digit2');key('Digit2');key('Enter')
+ assert(!kingdomOpen);assert.equal(save.haven,1);assert.equal(save.watch,1)
+ stage=0;enter();assert.equal(mana,7.25);assert.equal(power,55)
+ assert.equal(mission.defense,1);assert(units.some(u=>u.shade===1))
+ key('KeyB');key('KeyB');assert.equal(deployed,1)
+ assert(units.some(v=>v.ice===2));assert.equal(mana,7.25)
+ hp=[0,2];finish();assert.equal(save.defended,0);assert.equal(save.won.length,2)
+ reset();hp=[6,0];finish();assert.equal(save.coins,2);assert.equal(heroLevel(),2)
+ reset();assert(!mission.defense);hp=[6,0];finish();assert.equal(save.coins,2)
+ save.house=1;reset();callHero();assert(units.some(v=>v.h===v.max-34))
+ save.house=2;reset();let guard=units.find(v=>v.d===1&&v.l===1)
+ guard.h-=60;callHero();assert.equal(guard.h,guard.max-16)
+ mission.star=1;time=8;mana=1;power=10;starOrder(1);starOrder(1)
+ assert.equal(mana,4);assert.equal(power,30)
+ mission.claimed=false;mission.bell=0;time=26;flag=0
+ listenForBell();listenForBell();assert.equal(power,45);assert.equal(guard.h,guard.max)
+ save.won=[0,1,2,3];stage=1;reset();assert(units.some(v=>v.shade===2))
+ tryStand();assert.equal(mission,null);callHero();assert.equal(deployed,0)
+ assert.equal(mana,9);assert.equal(power,65)
+ `,browser)
+})

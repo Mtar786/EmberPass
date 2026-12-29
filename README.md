@@ -6,6 +6,26 @@ Win a duel on the bridge, command an army across four lanes and take six keeps. 
 
 The updated campaign map shows your next objective, captures, stars and upgrades. Online 1v1 matches cycle through six battlefields, from the snow at Icewatch to the firelit Ash Citadel. Scenery changes between rounds without changing troop abilities or the layout of the four lanes.
 
+## Kingdom and heroes
+
+On the campaign map, press **B** for your kingdom. Each first capture adds a building and one permanent choice. Haven adds 0.25 starting supply, Watch adds 5 starting power up to the 100 cap. You can decide later. After six choices, a Watch majority gives one ending and Haven or a tie gives the other. Use D inside the completed kingdom to revisit your ending. Older saves receive one choice per captured keep.
+
+Press **A** on the map to choose your hero and army. Once per solo campaign battle, press **B** or click the hero card to send a champion down your selected lane for free. Eira freezes enemies, Soren scorches enemies and Nia restores allied health. The selected hero levels up at one and four first-time captures or successful counterattack defenses.
+
+After your second and fourth conquests, look for the red alert on a previously captured keep. Defend it for two crowns. Losing never removes a keep. Watch for a falling star to collect by deploying in its lane, or a bell calling for a rally to heal the army.
+
+## Six Keeps online campaign
+
+Open Online play and press **K** or choose **Create campaign**. Share your code or invite link with one to three friends. Wait until everyone joins before you all ready up. Clear each garrison and breach its right gate while protecting your shared left gate. Rams deal two points of gate damage. Vote on a team upgrade between keeps. Capture all six in a single session to win. Your browser remembers your best run separately from Last Stand. Solo kingdom choices, hero abilities and upgrades stay in solo play.
+
+## The Last Spark
+
+Press Space to parry the first swing, then Space to counter. After that, block with X or Down and strike with Space. Win the duel for one extra starting supply until your first capture. Press D on the map to replay the opening. Escape skips the duel.
+
+Once per campaign battle, send a front-line troop and an Archer to the same lane. Both troops must still be alive. Mira’s flare hits every enemy currently in that lane for 55 damage, so save it for a crowded lane. Starting troops and reinforcements do not count. This ability stays out of Last Stand and online matches.
+
+Each new capture lights one of six beacons. The rescue story follows the order you choose.
+
 ## Online Last Stand for 2–4 players
 
 1. Open **[Online play](https://ember-pass.onrender.com/#online)** and choose **Create co-op room** under Last Stand, or press **S** in the online menu.
@@ -64,7 +84,7 @@ The server serves the game and handles WebSocket matches on the same port. Run a
 | Ping a lane in online co-op | G | Right stick |
 | Leave or concede | Esc | B |
 
-Clicking a card and then a lane also deploys a troop. Press V or click the right stick from the title or map for online play. Use Enter to create a duel or S for online co-op, J to join and C to copy a room link. Online battles continue while viewing the help panel. If a connection drops, the server holds the match for up to 20 seconds after detecting the disconnect. Refresh the same tab to recover your seat.
+Clicking a card and then a lane also deploys a troop. Press V or click the right stick from the title or map for online play. Use Enter to create a duel, K for Six Keeps or S for Last Stand, J to join and C to copy a room link. Online battles continue while viewing the help panel. If a connection drops, the server holds the match for up to 20 seconds after detecting the disconnect. Refresh the same tab to recover your seat.
 
 ## Optional GitHub Pages edition
 
@@ -87,8 +107,9 @@ Run `npm run offline` to generate a standalone `EmberPass.html` for solo play. T
 ## Project layout
 
 - `server.js` manages seats, invitations, ready checks, reconnects, rematches and the simulation clock.
-- `survival.js` runs the 2–4 player Last Stand simulation and reward votes. `coop.test.js` checks the shared gate, each army pairing, voting, room handling and reconnects.
+- `survival.js` runs 2–4 player Six Keeps and Last Stand simulations and reward votes. `coop.test.js` checks the shared gate, each army pairing, voting, room handling and reconnects.
 - `arena.js` handles movement, troop stats, attacks, supply, cooldowns and scoring. Clients send orders. The server simulates battles at 60 steps per second and broadcasts snapshots 15 times per second.
 - `client.js` contains the canvas renderer, sound, controls, campaign, Last Stand and online interface.
 - `build.js` assembles `page.html` and the numbered art and audio chunks in `assets/`. Keep the chunks in their original order.
 - `test.js` checks deployment, all nine faction pairings with seats swapped, overtime, room access, reconnects and forfeits.
+

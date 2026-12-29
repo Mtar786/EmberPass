@@ -410,10 +410,41 @@ function fire(x,y,sz){
  poly([-20,0,20,0,10,12,-10,12],coal);box(-20,0,40,3,'#b46a48')
  g.restore()
 }
+// A second crossing in the valley, seen through the battlements.
+function lanternRoad(){
+ const goingHome=chapter?.page==='finale'
+ const road=x=>367-(x-500)*(x-500)*.00036
+ g.save()
+ g.beginPath();g.rect(202,299,590,118);g.clip()
+ for(let j=0;j<12;j++){
+  const x=176+j*54,y=road(x)
+  poly([x,y,x+55,road(x+55),x+55,road(x+55)+22,x+47,y+17,x+37,y+11,x+18,y+11,x+8,y+17,x,y+26],'#493453')
+  poly([x-4,y,x+5,y,x+3,418,x-2,418],'#493453')
+  line(x,y,x+54,road(x+54),'#c17a66',2)
+ }
+ for(let j=0;j<28;j++){
+  const x=176+((j*23+clock*(goingHome?10:-7)%644+644)%644)+Math.sin(j*5)*5
+  const step=Math.sin(j*7+clock*6),y=road(x),h=(j%5===3?9:14)+Math.abs(step)
+  const shade=j%3?'#372943':'#513350'
+  disk(x,y-h,3,shade)
+  poly([x-2,y-h+1,x+2,y-h+1,x+5,y-3,x-5,y-3],shade)
+  for(let d of [-1,1])line(x+d,y-4,x+d*step*3,y,shade,2)
+  if(j%2===0&&h>13){
+   const X=x+(goingHome?5:-5),Y=y-h-6
+   line(x,y-6,X,y-10,shade,2);line(X,y-10,X,Y,shade,1.5)
+   const light=g.createRadialGradient(X,Y,1,X,Y,16+2*step)
+   light.addColorStop(0,'#ffc457f0');light.addColorStop(1,'#ff7c2100')
+   box(X-20,Y-20,40,40,light)
+   gem(X,Y,3+Math.sin(clock*12+j),'#fff7ae')
+  }
+ }
+ g.restore()
+}
 function arena(){
  if(passArt?.naturalWidth)g.drawImage(passArt,0,0,1000,505)
  else box(0,0,1000,510,gradient(0,505,'#4b325e','#ff976a','#4d365d'))
  box(0,0,1000,165,gradient(0,165,'#191022bf','#25163500'))
+ lanternRoad()
  // Bridge parapet and torches
  for(let i=0;i<20;i++){
   let x=i*52-12
@@ -458,8 +489,9 @@ function standOnline(){
 }
 function onlineMenu(invite=''){
  if(net||!hosted)return
+ kingdomOpen=false
  if(typeof pagesMode!=='undefined'&&pagesMode){location.assign('https://ember-pass.onrender.com/#online');return}
- net={home:stage,story:chapter,saved:save,mode:'menu',coop:false,best:onlineBest(),pick:save.house,code:'',index:0,phase:'',round:0,
+ net={home:stage,story:chapter,saved:save,mode:'menu',coop:false,campaign:false,best:onlineBest(),pick:save.house,code:'',index:0,phase:'',round:0,
  slots:[],info:'',wait:false,quit:false,latency:0,invite,wire:null,attempts:0,typing:false,lastFrame:0}
  chapter=null;guide=false;map=true;confirmReset=false
  if(invite){
@@ -483,7 +515,7 @@ function netSend(op,data={}){
  const w=net?.wire
  if(w?.readyState===1)w.send(JSON.stringify({op,...data}))
 }
-function connect(op,code='',coop=false){
+function connect(op,code='',coop=false,campaign=false){
  const n=net
  if(n.busy||n.mode==='sync'&&op!=='resume')return
  n.busy=true;n.info='';n.typing=false
@@ -491,7 +523,7 @@ function connect(op,code='',coop=false){
  let timer=setTimeout(()=>{if(n.wire===ws&&n.busy)ws.close()},9000)
  ws.onopen=()=>{
   if(net!==n||n.wire!==ws)return
-  netSend(op,{code:code||n.code,coop,house:n.pick,key:op==='resume'?n.key:undefined})
+  netSend(op,{code:code||n.code,coop,campaign,house:n.pick,key:op==='resume'?n.key:undefined})
  }
  ws.onmessage=e=>{
   if(net!==n||n.wire!==ws)return
@@ -521,6 +553,7 @@ function connect(op,code='',coop=false){
   }
   if(m.type==='room'){
    n.mode='room';n.coop=!!m.coop
+   if(n.campaign!==!!m.campaign){n.campaign=!!m.campaign;n.best=onlineBest(n.campaign)}
    const was=n.phase
    n.phase=m.phase;n.slots=m.players;n.pick=n.slots[n.index].house;n.count=m.countdown;n.winner=m.winner;n.reason=m.reason
    n.wait=n.slots.some(s=>!s.online)
@@ -529,7 +562,7 @@ function connect(op,code='',coop=false){
     reset();units=[];shots=[];wave=Infinity;state='play';n.lastFrame=0;n.quit=false;n.help=false
    }
    if(m.phase==='play'&&was!=='play')cue('roar',.3)
-   if(m.phase==='over'&&was!=='over'){n.quit=false;n.help=false;n.overAt=clock;cue(m.winner===n.index?'roar':'boom',.4)}
+   if(m.phase==='over'&&was!=='over'){n.quit=false;n.help=false;n.overAt=clock;cue(m.winner===(n.coop?0:n.index)?'roar':'boom',.4)}
   }
   if(m.type==='miss')note(m.reason==='blocked'?'Gate blocked   •   Choose a clear lane':'No enemies there   •   Power saved')
   if(m.type==='frame')readFrame(m)
@@ -609,8 +642,10 @@ async function inviteFriend(){
 }
 // A room code identifies the mode, so the guest never has to select it twice.
 function createCoop(){connect('create','',true)}
-function onlineBest(){
- try{return Math.max(0,parseInt(localStorage.getItem('ember.onlineWaves'),10)||0)}catch{return 0}
+function createConquest(){connect('create','',true,true)}
+const recordKey=campaign=>campaign?'ember.onlineKeeps':'ember.onlineWaves'
+function onlineBest(campaign=false){
+ try{return Math.max(0,parseInt(localStorage.getItem(recordKey(campaign)),10)||0)}catch{return 0}
 }
 function typeRoom(){
  const n=net
@@ -650,8 +685,8 @@ function syncSurvival(n,r){
   scenery();bg.getContext('2d').drawImage(canvas,0,0,1000,640)
  }
  if(r.cleared>n.best){
-  n.best=Math.max(r.cleared,onlineBest())
-  try{localStorage.setItem('ember.onlineWaves',String(n.best))}catch{}
+  n.best=Math.max(r.cleared,onlineBest(n.campaign))
+  try{localStorage.setItem(recordKey(n.campaign),String(n.best))}catch{}
  }
  if(r.gifts&&!old?.gifts){
   n.selection=r.votes[n.index]??0;n.draftAt=clock;n.help=false;n.mark=null
@@ -659,7 +694,7 @@ function syncSurvival(n,r){
  }
  if(old&&old.n!==r.n){
   n.mark=null;n.marks=[];fx=[];dust=[];casts=[];alerts=[]
-  note('Wave '+r.n+'   •   '+(gifts[r.lastGift]?.[0]||'Hold the gate'),2.5)
+  note((n.campaign?lands[r.stage][0]:'Wave '+r.n)+'   •   '+(gifts[r.lastGift]?.[0]||'Hold the gate'),2.5)
   cue('step',.42)
  }
 }
@@ -680,9 +715,12 @@ function onlineDraft(){
  buttons=[]
  box(0,0,1000,640,'#09091adb')
  plaque(52,56,896,528,gold,gradient(56,584,'#302639','#15162a'))
- label('L A S T   S T A N D      /      W A V E   '+r.n+'   C L E A R',500,103,15,gold)
+ if(n.campaign){
+  label(lands[r.stage][0].toUpperCase()+'    •    BEACON '+r.cleared+' OF 6 LIT',500,85,15,gold)
+  expeditionTrail(500,106,36,r.cleared)
+ }else label('L A S T   S T A N D      /      W A V E   '+r.n+'   C L E A R',500,103,15,gold)
  label('Choose a team reward',500,155,38,paper,'center','Georgia')
- label('Most votes wins   •   Tie priority starts with '+(r.captain===i?'you':'P'+(r.captain+1)),500,189,17,white)
+ label('Most votes win   •   Tie priority starts with '+(r.captain===i?'you':'P'+(r.captain+1)),500,189,17,white)
  r.gifts.forEach((k,j)=>{
   const voters=r.votes.flatMap((v,p)=>v===j?[p===i?'You':'P'+(p+1)]:[])
   const x=84+281*j,c=own===j?gold:n.selection===j?paper:voters.length?coopColor:'#736477'
@@ -694,7 +732,8 @@ function onlineDraft(){
   label(voters.join('  •  ')||(n.selection===j?'◆  Select':''),x+135,415,16,own===j?gold:coopColor)
   buttons.push({x,y:216,w:270,h:222,fn:()=>voteGift(j)})
  })
- label('Gate   '+hp[0]+'/6      •      Next wave   '+fronts[r.n%8]+'      •      '+Math.ceil(r.remaining)+'s',500,479,17,paper)
+ const next=n.campaign?'March on '+lands[r.n][0]+(r.n>=4?'   •   Warden':''):'Next wave   '+fronts[r.n%8]
+ label('Gate   '+hp[0]+'/6      •      '+next+'      •      '+Math.ceil(r.remaining)+'s',500,479,17,paper)
  box(86,498,828,4,'#443b50');box(86,498,828*Math.max(0,Math.min(1,r.remaining/15)),4,gold)
  btn(84,520,125,42,'Leave',()=>n.quit=true)
  label(own==null?'←  →    Pick a reward       Space   Vote':'Waiting for votes   •   You can change your vote',562,548,16,gold)
@@ -705,6 +744,15 @@ function markLane(){
  net.nextMark=clock+1.8;netSend('mark',{l:lane})
 }
 const seatColor=i=>['#86ffe1','#80caff','#f8afff','#ffc08c'][i]
+function expeditionTrail(x,y,gap,lit){
+ for(let j=0;j<6;j++){
+  const cx=x+(j-2.5)*gap,c=j<lit?gold:'#93849f'
+  if(j)box(cx-gap+6,y-1,gap-12,2,c)
+  gem(cx,y,7,c)
+  gem(cx,y,4,j<lit?paper:ink)
+  if(j<lit)fire(cx,y-4,.23)
+ }
+}
 function onlineStandBar(){
  const n=net,r=n.survival
  if(!r||!n.stats)return
@@ -712,8 +760,15 @@ function onlineStandBar(){
  box(0,0,1000,76,gradient(0,76,'#322940','#121428'));box(0,73,1000,2,gold)
  label('P'+(n.index+1)+'   /   TEAM GATE',22,29,16,gold,'left');label(hp[0]+' / 6',251,29,16,paper,'right')
  for(let j=0;j<6;j++)box(22+j*39,41,35,13,j<hp[0]?coopColor:'#483752')
- label('Wave '+r.n+'   •   '+fronts[(r.n-1)%8],495,31,24,paper,'center','Georgia')
- label(left+' / '+r.total+' enemies left     •     Best '+n.best+'     •     '+n.code,495,56,14,gold)
+ if(n.campaign){
+  label('Keep '+r.n+' / 6',289,29,19,paper,'left','Georgia')
+  expeditionTrail(560,24,37,r.cleared)
+  label(left?left+' defenders left':'Defenders cleared',289,56,16,left?gold:coopColor,'left')
+  label(hp[1]?'Enemy gate   '+hp[1]+' / '+n.slots.length:'Enemy gate breached',667,56,16,hp[1]?'#ffab88':coopColor,'right')
+ }else{
+  label('Wave '+r.n+'   •   '+fronts[(r.n-1)%8],495,31,24,paper,'center','Georgia')
+  label(left+' / '+r.total+' enemies left     •     Best '+n.best+'     •     '+n.code,495,56,14,gold)
+ }
  const allies=n.stats.flatMap((t,i)=>i===n.index?[]:[i])
  allies.forEach((i,row)=>{
   const t=n.stats[i],y=41+(row-(allies.length-1)/2)*21,c=seatColor(i)
@@ -739,9 +794,16 @@ function teamOverlay(){
   plaque(106,y-18,117,35,c,ink)
   label(mark.mine?'Ping sent':'P'+(mark.index+1)+' • Help!',164,y+5,15,c)
  }
+ if(n.campaign&&!n.help&&!pending&&!aiming&&!placing&&n.survival&&n.phase==='play'&&!units.some(u=>u.elite)){
+  const clear=!n.survival.plan.length&&!units.some(u=>u.d===-1&&u.h>0)
+  if(clear||!hp[1]||n.survival.age<6){
+   plaque(298,164,404,37,gold,'#161427e8')
+   label(clear?'Push through the right gate. Rams hit twice!':!hp[1]?'Gate breached! Finish the defenders.':'Clear the defenders and breach the right gate.',500,188,16,gold)
+  }
+ }
  if(n.help){
   panel(322,84,356,136,gold,ink)
-  ;['Protect the left gate together.','Colored diamonds mark allied troops.','G   Ping lane      E   Switch power      X   Cast','H   Close help     •     Battle continues'].forEach((s,j)=>label(s,500,111+j*29,15,j===1?coopColor:white))
+  ;[n.campaign?'Clear the defenders. Break the right gate.':'Protect the left gate together.',n.campaign?'Protect the left gate. Rams deal 2 damage.':'Colored diamonds mark allied troops.','G   Ping lane      E   Switch power      X   Cast','H   Close help     •     Battle continues'].forEach((s,j)=>label(s,500,111+j*29,15,j===1?coopColor:white))
  }
 }
 
@@ -759,6 +821,7 @@ function netKey(k){
  if(n.mode==='sync')return true
  if(n.mode==='menu'){
   if(k==='KeyJ'||k==='KeyX')typeRoom()
+  if(k==='KeyK'||padMode&&k==='Digit2')createConquest()
   if(k==='KeyS'||padMode&&k==='KeyR')createCoop()
   if(k==='Enter'||k==='Space')connect('create')
   return true
@@ -782,53 +845,69 @@ function onlineScene(){
  box(0,0,1000,640,gradient(0,640,'#101127f5','#241d33b8','#101125ff'))
  label('E M B E R   P A S S     /     O N L I N E',500,39,14,gold)
  if(menu){
-  label('Play online',500,90,44,paper,'center','Georgia')
-  label('Create a private room and share the code or invite link with friends.',500,125,17,white)
-  for(let i=0;i<2;i++){
-   const x=50+460*i,c=i?team:'#ffab83',cx=x+220
-   plaque(x,151,440,327,c,gradient(151,478,...(i?['#195565','#15333e','#141823']:['#642e46','#402742','#19172b'])))
-   box(x+16,154,408,2,c+'66')
-   label(i?'Last Stand':'Border Wars',cx,193,26,paper,'center','Georgia')
-   const floor=344
-   g.save();g.beginPath();g.rect(x+3,198,434,150);g.clip()
-   disk(cx,317,102,c+'10');disk(cx,317,85,c+'13')
-   for(let j=0;j<24;j++){
-    let X=x+12+(83*j)%410,Y=floor-(38*j+clock*18)%136
+  label('Play online',500,87,43,paper,'center','Georgia')
+  label('Create a private room and share the code or invite link with friends.',500,119,17,white)
+  const cards=[
+   ['Border Wars','1v1   /   DUEL','Break your rival’s gate.','Create 1v1 room    '+(padMode?'[A]':'[Enter]'),'#ffab83',['#642e46','#402742','#19172b'],()=>connect('create')],
+   ['Six Keeps','2–4   /   CO-OP CAMPAIGN','Light all six beacons together.','Create campaign    '+(padMode?'[Y]':'[K]'),gold,['#774334','#432c42','#1b1928'],createConquest],
+   ['Last Stand','2–4   /   SURVIVAL','Hold out against endless waves.','Create co-op room    '+(padMode?'[LB]':'[S]'),team,['#195565','#15333e','#141823'],createCoop]
+  ]
+  cards.forEach(([title,tag,desc,button,c,colors,fn],i)=>{
+   const x=30+318*i,cx=x+152,f=Math.sin(clock*2)
+   plaque(x,145,304,337,c,gradient(145,482,...colors))
+   box(x+16,148,272,2,c+'66')
+   label(tag,cx,174,14,c)
+   label(title,cx,209,27,paper,'center','Georgia')
+   g.save();g.beginPath();g.rect(x+3,214,298,135);g.clip()
+   disk(cx,317,94,c+'10');disk(cx,317,76,c+'13')
+   for(let j=0;j<21;j++){
+    const X=x+10+(83*j)%286,Y=344-((38*j+clock*18)%129)
     gem(X,Y,1.5+j%2,c+'75')
    }
-   for(let j=0;j<13;j++){
+   for(let j=0;j<10;j++){
     const X=x+j*34,Y=324-((j*47)%31),wall='#100f207a'
     box(X,Y,34,349-Y,wall)
     for(let k=0;k<3;k++)box(X+k*12,Y-7,7,7,wall)
     if(j%3===0)box(X+14,Y+9,4,7,c+'7d')
    }
-   box(x,344,440,4,c+'60')
-   const f=Math.sin(clock*2)
-   if(i){
-    hero(cx-126,338,-1,(n.pick+2)%3,.99,{sword:.49,walk:f})
-    hero(cx+126,338,1,(n.pick+1)%3,.99,{sword:.49,walk:-f})
-    hero(cx-48,344,-1,(n.pick+1)%3,1.44,{sword:.44,walk:-f})
-    hero(cx+48,344,1,n.pick,1.48,{sword:.44,walk:f})
-    gem(cx,217,9,team);gem(cx,217,4,coal)
+   box(x,344,304,4,c+'60')
+   if(i===1){
+    disk(cx,278,58,'#f9a565');disk(cx,278,51,'#ffe098')
+    for(let k of [-1,1,0]){
+     const tx=cx+26*k,ty=249+Math.abs(k)*19
+     box(tx-13,ty,26,344-ty,'#2c2039');box(tx-10,ty+2,10,342-ty,'#684055')
+     for(let j=-1;j<=1;j++)box(tx+j*10-3,ty-5,6,7,'#2c2039')
+     box(tx-2,ty+8,4,12,gold)
+    }
+    fire(cx,246,.56)
+    hero(cx-61,339,-1,n.pick,1.12,{sword:.58,walk:f})
+    hero(cx+61,339,1,(n.pick+1)%3,1.12,{sword:.58,walk:-f})
+    fire(cx,341,.77)
+   }else if(i===2){
+    hero(cx-88,338,-1,(n.pick+2)%3,.69,{sword:.49,walk:f})
+    hero(cx+88,338,1,(n.pick+1)%3,.69,{sword:.49,walk:-f})
+    hero(cx-36,344,-1,(n.pick+1)%3,1.22,{sword:.44,walk:-f})
+    hero(cx+36,344,1,n.pick,1.22,{sword:.44,walk:f})
+    gem(cx,237,9,team);gem(cx,237,4,coal)
    }else{
-    hero(cx-91,344,1,n.pick,1.53,{sword:.73+f*.035,walk:f})
-    hero(cx+91,344,-1,3,1.53,{sword:.73-f*.035,walk:-f})
-    gem(cx,238,8+f*2,gold)
+    hero(cx-68,344,1,n.pick,1.29,{sword:.73+f*.035,walk:f})
+    hero(cx+68,344,-1,3,1.29,{sword:.73-f*.035,walk:-f})
+    gem(cx,244,8+f*2,gold)
    }
    g.restore()
-   label(i?'2–4 players   •   Waves scale with team size':'Command rival armies and break the enemy gate.',cx,377,16,paper)
-   const fn=i?createCoop:()=>connect('create')
-   action(x+32,399,376,54,i?(padMode?'Create co-op room    [LB]':'Create co-op room    [S]'):'Create 1v1 room    [Enter]',fn,true,c,19)
-   if(!connecting)buttons.push({x:x+3,y:156,w:434,h:238,fn})
-  }
-  label(connecting?'Connecting…':n.info||'Already have a code? Join either mode below.',500,521,17,n.info?gold:white)
+   label(desc,cx,378,16,paper)
+   action(x+15,400,274,55,button,fn,true,c,17)
+   if(!connecting)buttons.push({x:x+3,y:148,w:298,h:249,fn})
+  })
+  label(connecting?'Connecting…':n.info||'Have a code? Join your friends below.',500,521,17,n.info?gold:white)
   if(connecting)buttons=[]
   else action(329,546,342,55,'Join by code    [J]',typeRoom,true,blue,20)
   btn(41,551,157,45,'Back   [Esc]',leaveRoom)
   return
  }
- const c=coop?team:gold,cleared=n.survival?.cleared??0
- const title=coop?(over?(n.closed?'Run ended':'The gate fell'):'Last Stand  •  Co-op'):over?(n.winner===-1?'Stalemate':n.winner===n.index?'Victory':'Defeat'):'Private battle'
+ const c=n.campaign?gold:coop?team:gold,cleared=n.survival?.cleared??0
+ const victory=n.campaign&&n.winner===0
+ const title=coop?(over?(victory?'The road is lit':n.closed?'Run ended':'The gate fell'):(n.campaign?'Six Keeps  •  Co-op':'Last Stand  •  Co-op')):over?(n.winner===-1?'Stalemate':n.winner===n.index?'Victory':'Defeat'):'Private battle'
  label(title,500,94,42,paper,'center','Georgia')
  plaque(26,22,226,71,c,'#14142be6')
  label('R O O M   C O D E',139,45,12,c)
@@ -838,7 +917,7 @@ function onlineScene(){
   if(over){
    const kills=n.stats?.reduce((sum,p)=>sum+p.kills,0)||0
    plaque(748,22,226,71,c,'#14142be6')
-   label(waveLabel(cleared)+' cleared',861,51,18,paper)
+   label(n.campaign?cleared+' / 6 keeps taken':waveLabel(cleared)+' cleared',861,51,18,paper)
    label(kills+' kills   •   Best '+Math.max(cleared,n.best||0),861,75,15,c)
   }
   for(let j=0;j<4;j++){
@@ -884,7 +963,7 @@ function onlineScene(){
  if(!n.closed)action(324,516,352,54,s.ready?'Cancel ready':over?(coop?'Play again    [Enter]':'Rematch    [Enter]'):'Ready    [Enter]',readyNet,true,houses[n.pick][1],20)
  btn(29,576,151,42,'Leave   [Esc]',leaveRoom)
  const nextLand=lands[roomArena(n.code,n.round+1)][0]
- label(n.closed?'Room closed':coop?'←   →    Choose an army    •    Defend one gate together    •    Waves scale with team size':(over?'Next battlefield    ':'Battlefield    ')+nextLand+'      •      Break the gate or lead at 1:40',551,605,16,c)
+ label(n.campaign?(victory?'All six beacons burn. Mira leads the families home.':over?'The road went dark at '+lands[stage][0]+'.    •    '+cleared+' / 6 beacons lit':'Capture six keeps    •    Protect your gate and breach theirs    •    Vote for upgrades'):n.closed?'Room closed':coop?'←   →    Choose an army    •    Defend one gate together    •    Waves scale with team size':(over?'Next battlefield    ':'Battlefield    ')+nextLand+'      •      Break the gate or lead at 1:40',551,605,16,c)
  if(!coop&&over&&n.stats){
   const us=n.stats[n.index],them=n.stats[1-n.index]
   label('YOU  /  RIVAL',874,32,12,c)
@@ -914,7 +993,7 @@ function liveOverlay(){
  if(!n.quit&&!n.wait&&!n.busy&&n.phase==='play')return
  buttons=[];box(0,0,1000,640,'#100d1e9e');plaque(186,201,628,233,gold,ink)
  if(n.quit){
-  label(n.coop?'Leave Last Stand?':'Concede the match?',500,266,32,gold,'center','Georgia')
+  label(n.campaign?'Leave the campaign?':n.coop?'Leave Last Stand?':'Concede the match?',500,266,32,gold,'center','Georgia')
   label(n.coop?'Leaving ends the run for everyone.':'The battle continues while you decide.',500,304,18)
   btn(225,343,255,56,'Keep playing  [Space]',()=>n.quit=false,true)
   btn(515,343,259,56,n.coop?'Leave   [Esc]':'Concede  [Esc]',leaveRoom)
@@ -923,9 +1002,9 @@ function liveOverlay(){
   label('The server holds the battle for up to 20 seconds.',500,311,17)
   btn(381,352,238,45,'Leave match',leaveRoom)
  }else{
-  label(n.coop?'Last Stand   •   Defend the gate together':lands[stage][0]+'   •   Defend the left gate',500,253,23,white)
+  label(n.campaign?'Six Keeps   •   Defend left, break through right':n.coop?'Last Stand   •   Defend the gate together':lands[stage][0]+'   •   Defend the left gate',500,253,23,white)
   label(String(n.count),500,348,88,gold,'center','Georgia')
-  label('Choose a troop with ← → and deploy with Space',500,397,17)
+  label(n.campaign?'Clear every defender. Rams deal two gate damage.':'Choose a troop with ← → and deploy with Space',500,397,17)
  }
 }
 
@@ -936,11 +1015,18 @@ function goArmies(){
  chapter.page='army';chapter.t=0;chapter.paused=false
 }
 function march(commit=true){
+ const rush=commit&&chapter.bridge&&!save.won.length
  if(commit)save.house=chapter.pick
  save.opening=true;save.seen=true;persist()
  chapter=null;map=true;confirmReset=false;hover=-1;state=undefined
+ if(rush){stage=0;enter()}
 }
-function startDuel(){opening('duel');cue('step',.5,300)}
+// The opening move is the parry itself. Let new players find the counter at their own pace.
+function startDuel(){
+ opening('duel')
+ changePhase('windup',1)
+ duelAction('block')
+}
 function changePhase(name,duration){
  let c=chapter;c.phase=name;c.a=0;c.span=duration
 }
@@ -962,7 +1048,7 @@ function duelAction(kind){
   }
   return
  }
- if(c.phase==='clash'&&c.a>.14){c.buffered=true;return}
+ if(c.phase==='clash'){c.buffered=true;return}
  if(c.phase==='open'){
   c.counter=c.perfect?2:1
   changePhase('strike',.19);cue('arrow',.28,460)
@@ -975,7 +1061,7 @@ function duelTick(dt){
  if(!c||c.paused)return
  c.t+=dt;c.a+=dt;c.flash=Math.max(0,c.flash-dt);c.slash=Math.max(0,c.slash-dt)
  c.sparks=c.sparks.filter(p=>{p.x+=p.dx*dt;p.y+=p.dy*dt;p.dy+=410*dt;p.t+=dt;return p.t<p.life})
- if(c.page!=='duel'||c.a<c.span)return
+ if(c.page!=='duel'||c.a<c.span||c.turn===0&&c.phase==='open')return
  if(c.phase==='approach'||c.phase==='recover'){
   c.parried=false;c.perfect=false;c.counter=0;changePhase('watch',.48+.13*(c.turn%3))
  }else if(c.phase==='watch'){
@@ -993,7 +1079,11 @@ function duelTick(dt){
   changePhase('hit',.65)
  }else if(c.hp===0||c.foe===0){
   c.page=c.hp===0?'lost':'won';c.t=0
-  if(c.foe===0)cue('roar',.31)
+  if(c.foe===0){
+   c.bridge=true
+   if(!save.won.length){save.bridge=true;persist()}
+   cue('roar',.31)
+  }
  }else{c.turn++;changePhase('recover',.36)}
 }
 function storyKey(k){
@@ -1001,7 +1091,7 @@ function storyKey(k){
  if(c.page==='finale'){if(go||k==='Escape')closeFinale();return}
  if(k==='Escape'){if(c.page==='army')march(false);else goArmies();return}
  if(c.page==='story'){
-  if(go)startDuel()
+  if(go||k==='KeyX'||k==='ArrowDown')startDuel()
   else if(k==='KeyS')goArmies()
   return
  }
@@ -1026,29 +1116,49 @@ function storyKey(k){
 }
 function chapterText(){
  let c=chapter
- if(c.page==='finale')return 'The road home. All six keeps are free. Press Enter to return to the map.'
+ if(c.page==='finale')return (save.watch>save.haven?'Guardians of the Pass.':'The road home.')+' All six keeps are free. Press Enter to return to the map.'
  if(c.page==='army')return 'Choose your army. '+houses[c.pick][0]+' '+houses[c.pick][2]+'. Rally grants '+boons[c.pick]+'. Left and right to choose. Enter to continue. '+(honors()?'Style '+regalia[regaliaId()]+'. Press C to change style.':'Win a keep to unlock styles.')
- if(c.page==='story')return 'Ember Pass. The Ash Captain guards the bridge. Enter to duel, Escape to skip.'
- if(c.page==='won')return 'Victory. Enter to choose your army.'
+ if(c.page==='story')return 'Your sister Mira is trapped on the bridge. Press Space to parry the Ash Captain, Escape to skip.'
+ if(c.page==='won')return 'The bridge is yours. Light six beacons to guide Mira home. Enter to choose your army.'
  if(c.page==='lost')return 'Defeat. Enter to retry. Escape to choose an army.'
  return c.paused?'Paused. P resumes.':c.phase==='windup'?'Block with X':c.phase==='open'?'Strike with Space':c.phase
+}
+function bladeBurst(x,y,t,tint){
+ const k=1-t/.64
+ g.save();g.translate(x,y)
+ const flare=g.createRadialGradient(0,0,1,0,0,88)
+ flare.addColorStop(0,'#ffffdf');flare.addColorStop(.21,tint+'a8');flare.addColorStop(1,tint+'00')
+ g.globalAlpha=k*k;box(-89,-89,178,178,flare)
+ g.globalAlpha=k
+ for(let i=0;i<26;i++){
+  const a=i*2.4,r=(60+(i*71)%188),u=Math.cos(a)*r,v=Math.sin(a)*r
+  const X=u*t,Y=v*t+144*t*t
+  line(X,Y,X-u*k*.056,Y-(v+288*t)*k*.056,i%3?tint:'#fffef8',1+i%3)
+ }
+ g.scale(k,k)
+ poly([-82,0,-5,-4,0,-32,5,-4,82,0,5,4,0,32,-5,4],'#fffde3')
+ g.restore()
 }
 function fighterScene(){
  let c=chapter,phase=c.phase,p=Math.min(1,c.a/c.span),q=Math.sin(Math.PI*.5*p)
  let intro=c.page==='story',done=['won','lost'].includes(c.page),walk=0
- let x=350,y=650
+ let x=350,y=650,beat=c.t%4.3
  const player={sword:.5},enemy={sword:.52}
  if(intro){
-  let u=Math.min(1,c.t/2.5)
-  x=198+100*u*(2-u);y=1000-x;walk=Math.sin(c.t*12)*3*(1-u)
-  player.sword=enemy.sword=.57+.04*Math.sin(c.t*2)
+  // Start on contact, recoil to a guard, then close the distance again.
+  const release=Math.min(1,Math.max(0,(beat-.44)/.48))
+  const rush=Math.min(1,Math.max(0,(beat-3.74)/.56))
+  const guard=release*(2-release)-rush*rush
+  x=352-76*guard;y=1000-x;walk=Math.sin(guard*Math.PI*2)*3
+  player.sword=enemy.sword=.85-guard*(.29+.045*Math.sin(c.t*4))
  }else if(done){
   if(c.page==='won'){player.sword=.18;enemy.stagger=.94;enemy.sword=1.88;enemy.bend=14}
   else{enemy.sword=.2;player.stagger=.94;player.sword=1.88;player.bend=14}
  }else if(phase==='approach'){
   x=298+52*q;y=1000-x;walk=Math.sin(c.t*14)*3
  }else if(phase==='windup'){
-  enemy.sword=.52-1.21*Math.min(1,p*2.8);enemy.lean=-.36*q;enemy.raised=q*12;y+=14*q
+  const lift=Math.min(1,p*2.8)
+  enemy.sword=.52-1.21*lift;enemy.lean=-.36*q;enemy.raised=17*lift;y+=14*q
  }else if(phase==='clash'){
   player.raised=4;player.sword=.95;enemy.sword=.86;enemy.lean=.3;y+=6;x+=3
  }else if(phase==='open'){
@@ -1062,6 +1172,7 @@ function fighterScene(){
  }else if(phase==='swing'||phase==='hurt'){
   let thrust=phase==='swing'?q:1-p*p
   enemy.sword=-.69+2.06*thrust;enemy.lean=thrust;enemy.reach=10*thrust;y-=77*thrust
+  if(phase==='swing')enemy.raised=17*(1-thrust)
   if(phase==='hurt'){player.stagger=.85;player.sword=1.73;player.bend=6;x-=21*Math.sin(p*Math.PI)}
  }
  if(c.slash>0){
@@ -1074,6 +1185,8 @@ function fighterScene(){
  }
  hero(x,454,1,save.house,2.8,{...player,walk:step})
  hero(y,454,-1,3,2.82,{...enemy,walk:-step})
+ if(intro&&beat<.64)bladeBurst(500,264,beat,'#ffb444')
+ else if(!intro&&!done&&phase==='clash')bladeBurst(500,266,c.a,c.perfect?'#82f8ff':'#ffc566')
  if(c.flash>0){g.save();g.globalAlpha=c.flash*2.2;box(0,0,1000,480,'#fff0c2');g.restore()}
  for(let a of c.sparks){g.save();g.globalAlpha=1-a.t/a.life;line(a.x,a.y,a.x-a.dx*.035,a.y-a.dy*.035,a.color,4);g.restore()}
 }
@@ -1101,34 +1214,27 @@ function duelBar(){
  let color=blocking?'#ffd37b':attacking?'#7af5d4':stageName==='hurt'?red:paper
  plaque(366,114,268,60,color,'#15142ae8')
  label(hint,500,149,21,color)
- if(blocking||attacking){
+ if(blocking||attacking&&c.turn>0){
   box(384,158,232,6,'#644759')
   box(384,158,232*Math.max(0,1-c.a/c.span),6,color)
   if(blocking&&c.turn>0)box(384,158,232*Math.min(1-c.a/c.span,.27/c.span),6,'#92e7ff')
  }
- label(c.turn===0?'Block his swing, then strike while his guard is open.':'Block in the blue zone to deal double damage on your next strike.',500,520,18,paper)
+ label(c.turn===0?(attacking?'His guard is open. Strike now!':stageName==='hit'?'First hit! Watch for his next swing.':'You caught his blade! Get ready to strike.'):'Block in the blue zone to deal double damage on your next strike.',500,520,18,paper)
  action(143,547,334,65,'Block    [X / ↓]',()=>duelAction('block'),blocking,gold,21)
  action(523,547,334,65,padMode?'Strike    [A]':'Strike    [Space]',()=>duelAction('strike'),attacking,'#86f4d9',21)
 }
 function finale(){
- arena()
- for(let i=0;i<3;i++){
-  let x=250+i*250, j=(i+save.house+2)%3,c=palette[j]
-  box(x-53,177,5,267,coal);gem(x-51,175,10,honey)
-  let offset=Math.sin(clock*3+i)*6
-  poly([x-49,181,x+39,183+offset,x+39,261+offset,x-4,279,x-49,263],coal)
-  poly([x-49,183,x+36,186+offset,x+36,258+offset,x-4,275,x-49,260],c[2])
-  poly([x-49,183,x-5,184,x-4,275,x-49,260],c[3])
-  insignia(x-6,221+offset/2,25,j,c[0])
-  hero(x-1,452,i===2?-1:1,j,2.18,{sword:.35})
- }
- box(0,0,1000,147,gradient(0,147,'#141027ed','#14102700'))
- label('E P I L O G U E',500,40,14,gold)
- label('The road home',500,110,54,coal,'center','Georgia')
- label('The road home',500,106,54,white,'center','Georgia')
- box(0,486,1000,154,ink);box(0,486,1000,2,gold)
- label('All six keeps light their beacons. The Legion has gone.',500,526,21,paper,'center','Georgia')
- label('By dawn, the first families are already crossing the bridge home.',500,555,17,'#ddced4')
+ const watch=(save.watch||0)>(save.haven||0)
+ kingdomLandscape(true)
+ label('E P I L O G U E',500,32,14,gold)
+ const title=watch?'Guardians of the Pass':'The road home'
+ label(title,500,81,44,coal,'center','Georgia')
+ label(title,500,78,44,paper,'center','Georgia')
+ box(0,372,1000,268,gradient(372,640,'#302238','#101225'));box(0,370,1000,2,gold)
+ label(watch?'THE WATCH    /    '+save.watch+' TOWERS':'THE HAVEN    /    '+(save.haven||0)+' HOMES',500,414,15,gold)
+ label(watch?'Mira takes the first watch. “You get some sleep.”':'Mira closes her lantern. “We can see our roof from here.”',500,466,23,paper,'center','Georgia')
+ label(watch?'The last family crosses safely. On the ridge, your sister raises a light.':'Six fires guide the families home. Your sister takes your hand.',500,509,18,paper)
+ label(watch?'One by one, the towers answer. No one stands alone tonight.':'When you reach your door, the table is already set for two.',500,539,18,paper)
  action(356,570,288,49,'Return to map',closeFinale,true)
 }
 function closeFinale(){chapter=null;state=undefined;ending=false}
@@ -1143,21 +1249,21 @@ function storyScene(){
  if(c.page==='duel'){duelBar();return}
  let first=c.page==='story',won=c.page==='won'
  if(first){
-  label('T H E    S I X    K E E P S',500,52,15,paper)
+  label('T H E    L A S T    S P A R K',500,52,15,paper)
   let title='EMBER PASS'
   for(let [y,fill] of [[129,'#45213a'],[125,coal],[121,paper]])label(title,500,y,74,fill,'center','Georgia')
   for(let d of [-1,1]){line(500+185*d,154,500+32*d,154,'#fff0b9',2);gem(500+23*d,154,5,gold)}
   gem(500,154,10,paper)
-  let part=Math.min(2,Math.floor(c.t/3.5))
-  label(['Six keeps fell to the Ash Legion in a single night.','Three armies wait beyond the river. They need a commander.','One last duel stands between you and the armies of the pass.'][part],500,527,20,paper,'center','Georgia')
-  label(['Now their captain holds the only bridge out of the valley.','The captain draws his blade. “You’ll have to get through me.”','Block the captain’s swing, then strike before he recovers.'][part],500,555,16,'#e6c7b4')
-  action(hosted?61:201,572,317,48,padMode?'Begin duel    [A]':'Begin duel    [Enter]',startDuel,true,honey,18)
+  label('“Look out!” Your little sister Mira shields the last ember in her lantern.',500,525,20,paper,'center','Georgia')
+  label('The Ash Captain swings. Hold the bridge long enough for the families to cross.',500,554,17,'#f5d3b7')
+  action(hosted?61:201,572,317,48,padMode?'Parry his blade    [A]':'Parry his blade    [Space]',startDuel,true,honey,18)
   action(hosted?392:534,572,265,48,'Skip to armies',goArmies)
   if(hosted)action(671,572,267,48,'Online 1v1 & Co-op [V]',()=>onlineMenu(),true,blue)
  }else{
   label(won?'The bridge is yours':'The captain holds',500,116,50,coal,'center','Georgia')
   label(won?'The bridge is yours':'The captain holds',500,112,50,paper,'center','Georgia')
-  label(won?'A horn sounds across the valley. Three banners rise to answer.':'A scout knows another way across. Take the trail or try the duel again.',500,539,18,paper)
+  label(won?'“Promise you’ll light all six beacons,” Mira says. “Then we can find our way home.”':'Mira spots an old ferry. “We can still get them across.”',500,521,19,paper,'center','Georgia')
+  label(won?(!save.won.length?'Bridge secured    •    +1 starting supply until you capture your first keep':'The three armies await your signal.'):'Try again, or take the ferry to meet your army.',500,549,16,gold)
   action(208,568,284,50,won?'Choose army':'Retry duel',won?goArmies:startDuel,true)
   action(508,568,284,50,won?'Duel again':'Take the trail',won?startDuel:goArmies)
  }
@@ -1226,9 +1332,9 @@ function armyScene(){
  let c=chapter
  if(passArt?.naturalWidth)g.drawImage(passArt,0,0,1000,640)
  box(0,0,1000,640,gradient(0,640,'#101129f2','#21173196','#0e1121ff'))
- label('C H A P T E R    I',500,39,14,gold)
- label('Choose your army',500,92,45,paper,'center','Georgia')
- label('All three armies share the same troops, costs and upgrades. Pick your bonus and rally.',500,125,17,paper)
+ label('C O M M A N D E R S',500,39,14,gold)
+ label('Choose your hero and army',500,92,43,paper,'center','Georgia')
+ label(c.bridge&&!save.won.length?'First stop, Ember Pass. Choose who will carry Mira’s spark into battle.':'You promised Mira six beacons to guide the families home. Choose who will carry the spark.',500,125,17,paper)
  for(let i=0;i<3;i++){
   let x=43+i*310,center=x+147,selected=c.pick===i,C=houses[i][1],p=palette[i]
   plaque(x,157,294,360,selected?C:'#827080',gradient(157,516,p[3],coal,'#18172e'))
@@ -1240,8 +1346,9 @@ function armyScene(){
   box(x+10,352,274,1,p[2])
   label(houses[i][0],center,389,26,C,'center','Georgia')
   label(houses[i][2],center,421,19,paper)
-  label('RALLY',center,458,13,'#c6bbcc')
-  label(boons[i],center,484,16,paper)
+  label(champions[i][0]+'   Lv '+heroLevel(i)+'   •   '+heroEffect(i),center,457,16,C)
+  label((save.renown[i]===4?'Max level':save.renown[i]+' / '+(heroLevel(i)===1?'1 win':'4 wins'))+'   •   '+(padMode?'L3':'B')+' to summon',center,505,13,white)
+  label('Rally   '+boons[i],center,481,14,paper)
   buttons.push({x,y:157,w:294,h:360,fn:()=>{c.pick=i;cue('step',.35,center)}})
  }
  fittings()
@@ -1306,7 +1413,7 @@ function fort(x,y,i){
  box(-1,top,2,10,white)
  poly([1,top-1,19,top+wave*2-1,15,top+5+wave,19,top+11+wave*2,1,top+10],dark)
  poly([1,top,17,top+wave*2,13,top+5+wave,17,top+9+wave*2,1,top+9],taken?side(1):'#fb6655')
- if(taken)insignia(7,top+5,3.8,save.house,dark)
+ if(taken){insignia(7,top+5,3.8,save.house,dark);fire(-18,top+19,.48)}
  if(!ready){
   disk(24,-19,13,dark);panel(19,-27,10,11,'#f0d6ba',dark)
   box(17,-21,14,10,'#f0d6ba');box(23,-19,2,5,dark)
@@ -1372,6 +1479,10 @@ function campaignSky(){
 }
 function campaignGoal(){
  const won=save.won
+ if(!won.length&&stage===0)return 'Light the first beacon   •   Unlock the Pike'
+ if(invasion(stage))return 'Counterattack   •   Win 2 crowns for defending'
+ const threatened=won.find(i=>invasion(i))
+ if(threatened!==undefined)return lands[threatened][0]+' under attack   •   Defend for 2 crowns'
  if(won.length===6)return 'Realm secured   •   Replay keeps to earn stars'
  if(open(5))return 'Take Ash Citadel to reclaim the realm'
  if(stage===1&&!open(4))return 'North road   •   Icewatch opens Starfell'
@@ -1569,13 +1680,60 @@ function showGuide(){
  box(24,573,952,1,'#534e69')
  star(42,604,11);label(stand?'All troops are available. Crossings grant supply. Run upgrades do not affect the campaign.':stage===5?'Win, take no damage and defeat the Warden before he reaches the gold line.':'Earn stars across replays for victory, zero gate damage and winning in 70 seconds or less.',69,610,17,gold,'left')
 }
+function beaconVictory(){
+ const n=save.won.length
+ const news=[
+  'The ferryman sees the flame and rings the old bridge bell.',
+  'Across the frozen lake, a line of lanterns answers the fire.',
+  'The glen riders cut a path wide enough for the wagons.',
+  'The millers open the grain stores. Tonight, everyone eats.',
+  'A watchman spots the children’s sleds and lowers a rope.',
+  'The last Ash banner falls. Mira lifts her spark to the final wick.'
+ ][stage]
+ const answer=[
+  'Mira holds up one finger. “Five more. You promised.”',
+  'At the bridge, Mira scratches a second mark on her lantern.',
+  '“Halfway,” Mira says. The children start counting with her.',
+  'Mira passes her lantern down the line. Even the smallest can see.',
+  'Mira points to the black tower. “One more. I’ll come with you.”',
+  'From the bridge to the citadel, every bend in the road is bright.'
+ ][n-1]
+ const prizes=['+3 crowns',['Pike unlocked','Rider unlocked','Mage and Ram unlocked','Catapult unlocked','Ash Citadel open','Phoenix style unlocked'][n-1]]
+ if(stage===3)prizes.push('+1 starting supply')
+ if(stage===4)prizes.push('+25 starting power')
+ plaque(146,48,708,544,'#b88d5a',gradient(48,592,'#382538','#191a30','#13162a'))
+ label(lands[stage][0].toUpperCase()+'    /    VICTORY',500,87,15,gold)
+ label(ending?'A promise kept':n+' of 6 beacons lit',500,140,42,paper,'center','Georgia')
+ for(let i=0;i<6;i++){
+  const x=320+i*72
+  if(i<5)box(x+16,186,40,2,i<n-1?'#d8965a':'#594459')
+  if(i<n)fire(x,192,i===n-1?Math.min(.8,.26+elapsed*2):.62)
+  else{gem(x,182,9,'#665269');gem(x,182,6,'#201e32')}
+ }
+ label(news,500,234,19,paper,'center','Georgia')
+ label(answer,500,263,17,'#e8ccbf','center','Georgia')
+ plaque(191,284,618,44,'#86563f','#372432')
+ label(prizes.join('    •    '),500,312,17,gold)
+ for(let i=0;i<3;i++){
+  const x=304+i*196,lit=!!(earned&(1<<i))
+  star(x,363,18,lit)
+  label(['Victory','No gate damage',stage===5?'Warden before center':'Win in 1:10'][i],x,397,15,lit?gold:'#a6a0b6')
+ }
+ box(215,417,570,1,'#564958')
+ label((time>100?'Overtime':'Gate damage')+'   '+(6-hp[1])+' – '+(6-hp[0])+'    •    '+formatTime(Math.ceil(time-1e-8)),500,449,17,white)
+ label(mission?.ranked?champions[save.house][0]+' reached level '+heroLevel()+'!    •    '+heroEffect():deployed+' deployed    •    '+kills+' foes defeated'+(fallen?'    •    Boss slain':''),500,476,15,side(1))
+ action(200,502,297,55,'Build kingdom   [Enter / A]',goMap,true)
+ action(510,502,290,55,padMode?'Fight again   [RB]':'Fight again   [T]',reset)
+ if(ending)celebrate()
+}
 function endPanel(){
  buttons=[]
  box(0,0,1000,640,'#0e0e1bd9')
+ if(state==='end'&&wonBattle&&reward&&!stand)return beaconVictory()
  panel(146,86,708,468,'#a98658','#1d1c2d')
  box(156,96,688,2,'#574556');box(156,542,688,2,'#574556')
  let confirm=leaving||retrying
- let title=leaving?'Leave battle?':retrying?'Restart battle?':state==='paused'?'Paused':ending?'The realm is yours':wonBattle?'Victory':'Defeat'
+ let title=leaving?'Leave battle?':retrying?'Restart battle?':state==='paused'?'Paused':wonBattle?'Victory':'Defeat'
  label(stand?'LAST STAND    /    WAVE '+stand.n:lands[stage][0].toUpperCase(),500,137,16,gold)
  label(title,500,199,47,wonBattle||state==='paused'?white:red,'center','Georgia')
  if(state==='paused'){
@@ -1595,7 +1753,7 @@ function endPanel(){
   }
   return
  }
- let body=ending?'All six strongholds are yours.   +3 crowns':reward?'Captured!   +3 crowns'+(save.won.length<=4?'   •   '+(save.won.length===3?'Mage + Ram':types[count()-1][0])+' unlocked':''):wonBattle?'Territory held':time>=100?'The Ash Legion scored more crossings.':'Your gate has fallen.'
+ let body=wonBattle?(mission?.prize?'Raid repelled   •   +2 crowns   •   '+champions[save.house][0]+' Lv '+heroLevel():'Territory held'):time>=100?'The Ash Legion scored more crossings.':'Your gate has fallen.'
  label(body,500,234,18,gold)
  if(wonBattle){
   for(let i=0;i<3;i++){
@@ -1609,21 +1767,16 @@ function endPanel(){
  }
  box(225,342,550,1,'#564958')
  label((time>100?'Overtime':'Gate damage')+'   '+(6-hp[1])+' – '+(6-hp[0])+'     •     '+formatTime(Math.ceil(time-1e-8))+(bestNew?'   New best!':''),500,376,19,white)
- label(deployed+' deployed    •    '+kills+' foes defeated'+(fallen?'    •    Warden slain':''),500,408,16,side(1))
- btn(220,452,271,56,ending?'Epilogue   [Enter / A]':'Map   [Enter / A]',goMap,wonBattle,17)
+ label(deployed+' deployed    •    '+kills+' foes defeated'+(fallen?'    •    Boss slain':''),500,408,16,side(1))
+ btn(220,452,271,56,'Map   [Enter / A]',goMap,wonBattle,17)
  btn(510,452,271,56,padMode?'Fight again   [RB]':'Fight again   [T]',reset,!wonBattle,17)
- if(ending)celebrate()
- else if(wonBattle&&reward){
-  let lines=['The bridge is safe. Take the north road for power or the forest road for supply.','The north road to Starfell is open.','The riders of the glen open the road to Oakheart.','Oakheart supplies your army. Start campaign battles with 1 extra supply.','The beacon burns. Start campaign battles with 25 extra power.']
-  label(lines[stage]||'',500,533,14,paper,'center','Georgia')
- }
 }
 function orderInfo(){
  if(state==='paused'||state==='end'||state==='draft'||cinema)return
  if(pending){
   let name=types[pending.k][0],n=pending.l+1
   let wait=need(pending.l,pending.k)==='Gate'?'Gate busy':'Queued'
-  btn(675,127,222,40,name+'   L'+n+'   •   Cancel',cancelOrder,true,15)
+  btn(675,mission?182:127,222,40,name+'   L'+n+'   •   Cancel',cancelOrder,true,15)
   let y=269+pending.l*70
   box(12,y+18,22,4,gold);box(8,y+18,2,4,white)
  }
@@ -1636,7 +1789,7 @@ function orderInfo(){
  if(boss){
   let y=stand&&state==='ready'||wave-time<=6?169:88
   panel(350,y,300,45,'#db7e58','#23172a')
-  const ice=!stand&&stage===4
+  const ice=boss.shade?boss.shade===1:!stand&&stage===4
   if(boss.cast>0){
    const C=ice?'#81ecff':'#ff9860',Y=269+70*boss.l
    box(50,Y-32,900,64,C+'32')
@@ -1645,7 +1798,7 @@ function orderInfo(){
    if(y===88)panel(340,yy,320,30,C,ink)
    if(y===88)label((ice?'Freeze':'Firestorm')+' in '+boss.cast.toFixed(1)+'s   •   Defeat him to stop it',500,yy+20,14,C)
   }
-  label(boss.cast>0&&y!==88?(ice?'Freeze':'Firestorm')+' in '+boss.cast.toFixed(1)+'s':(ice?'ICE WARDEN':'ASH WARDEN')+'    /    LANE '+(boss.l+1),365,y+19,14,gold,'left')
+  label(boss.cast>0&&y!==88?(ice?'Freeze':'Firestorm')+' in '+boss.cast.toFixed(1)+'s':(boss.shade?foeNames[boss.shade].toUpperCase():ice?'ICE WARDEN':'ASH WARDEN')+'    /    LANE '+(boss.l+1),365,y+19,14,gold,'left')
   label(Math.ceil(boss.h)+' HP',635,y+19,13,white,'right')
   box(365,y+27,270,8,'#513442');box(365,y+27,270*boss.h/boss.max,8,red)
  }else if(!net&&!stand&&stage>=4&&round===0&&wave-time>6){
@@ -1944,6 +2097,131 @@ for(let i of save.won)if(Number.isSafeInteger(values?.[i])&&values[i]>0)save[pro
 damagedSave=false
 }
 }catch{offline=true}
+let kingdomOpen=false
+function initRealm(){
+ const bounded=(v,m)=>Number.isInteger(v)?Math.max(0,Math.min(m,v)):0
+ save.haven=bounded(save.haven,save.won.length)
+ save.watch=bounded(save.watch,save.won.length-save.haven)
+ save.renown=[0,1,2].map(i=>bounded(save.renown?.[i],4))
+ save.defended=bounded(save.defended,3)
+}
+initRealm()
+function visitRealm(){
+ kingdomOpen=true
+ ending=save.won.length===6&&kingdomRemaining()>0
+}
+const champions=[
+ ['Eira','Deep frost','Freeze enemies', '#94eeff'],
+ ['Soren','Sunburst','Scorch enemies','#ffc279'],
+ ['Nia','Wild growth','Heal allies','#9dffb4']
+]
+function heroLevel(i=save.house){return 1+Number(save.renown[i]>=1)+Number(save.renown[i]>=4)}
+function heroEffect(i=save.house){
+ const rank=heroLevel(i)
+ return [ 'Freeze '+(1.5+.5*rank)+'s', 'Burn for '+(24+10*rank), 'Heal '+(32+12*rank) ][i]
+}
+function invasion(i){
+ if(save.won.length>=2&&save.won[0]===i&&!(save.defended&1))return 1
+ if(save.won.length>=4&&save.won[1]===i&&!(save.defended&2))return 2
+ return 0
+}
+const foeNames=['','Veil Knight','Hollow King']
+let mission=null
+function newMission(){
+ const defense=invasion(stage)
+ // A hidden boss leads each counterattack. Bonus encounters never block conquest.
+ mission={defense,used:false,prize:0,ranked:false,arrival:-10,star:-1,claimed:false}
+ if(defense){
+  const l=defense===1?0:3
+  add(-1,l,2,898,true)
+  const enemy=units.at(-1)
+  enemy.shade=defense
+  enemy.h=enemy.max=defense===1?211:282
+  next=2
+ }else if(save.won.length>0&&(Math.random()<.24||!save.starSeen&&save.won.length===2)){
+  mission.star=Math.floor(Math.random()*4)
+ }else if(save.won.length>0&&Math.random()<.28){mission.bell=Math.floor(Math.random()*4)}
+}
+function callHero(){
+ if(!mission||mission.used||stand||net||!['ready','play'].includes(state))return
+ if(units.some(u=>u.h>0&&u.d===1&&u.l===lane&&sameRank(u.k,2)&&u.x<98))return note('Clear the gate before calling your hero')
+ if(state==='ready'&&flag!==-1)lock=8
+ state='play';placing=aiming=false
+ const i=save.house,level=heroLevel(),[name,skill]=champions[i]
+ add(1,lane,2)
+ const u=units.at(-1)
+ u.champion=true;u.max=u.h=Math.round(u.h*(1.12+.09*level))
+ mission.used=true;mission.arrival=time;mission.lane=lane
+ for(const v of units)if(v.l===lane&&v.h>0){
+  if(i===0&&v.d<0)v.ice=Math.max(v.ice||0,1.5+.5*level)
+  if(i===1&&v.d<0)hurt(v,24+10*level,v.x,5,true)
+  if(i===2&&v.d===1)v.h=Math.min(v.max,v.h+32+12*level)
+ }
+ units=units.filter(v=>v.h>0)
+ deployed++;cue('roar',.4,170);note(name+'   •   '+skill+'   •   '+heroEffect()+' in lane '+(lane+1),2.3)
+}
+function starOrder(l){
+ const m=mission
+ if(!m||m.star!==l||m.claimed||time<7||time>=17)return
+ m.claimed=true;save.starSeen=true;persist()
+ mana=Math.min(10,mana+3);power=Math.min(100,power+20)
+ cue('roar',.25);note('Falling star caught!   +3 supply   +20 power',2)
+}
+function listenForBell(){
+ const m=mission
+ if(m?.bell===undefined||m.claimed||time<24||time>=36||flag!==m.bell)return
+ m.claimed=true
+ for(const u of units)if(u.d===1&&u.h>0)u.h=Math.min(u.max,u.h+35)
+ power=Math.min(100,power+15)
+ cue('roar',.27);note('The bells answer!   +35 health to your army   •   +15 power',2.4)
+}
+function heroPanel(){
+ if(!mission||net||stand||state==='paused'||state==='end')return
+ const m=mission,i=save.house,[name,skill,,color]=champions[i]
+ const alive=units.some(u=>u.champion&&u.h>0)
+ const status=m.used?(alive?'On field':'Spent'):padMode?'Call [L3]':'Call [B]'
+ plaque(680,128,247,48,m.used?'#645973':color,'#15162aef')
+ insignia(702,152,14,i,color)
+ label(name+'   Lv '+heroLevel(),726,148,16,color,'left')
+ label(status,914,148,14,m.used?white:gold,'right')
+ label(m.used?skill:heroEffect()+'   •   Lane '+(lane+1),726,167,13,white,'left')
+ if(!m.used)buttons.push({x:680,y:128,w:247,h:48,fn:callHero})
+ const t=time-m.arrival
+ if(t<1.2){
+  g.save();g.globalAlpha=1-t/1.2
+  const y=268+m.lane*70
+  box(52,y-31,873,62,color+'55')
+  for(let n=0;n<22;n++){
+   const x=74+39*n,h=(t*75+n*17)%57
+   if(i===1)fire(x,y+26,.63)
+   else{gem(x,y+27-h,5,color);if(i===0)line(x-6,y+27-h,x+6,y+27-h,paper)}
+  }
+  g.restore()
+ }
+ if(m.bell!==undefined&&!m.claimed&&time>=24&&time<36){
+  plaque(320,181,350,36,coopColor,ink)
+  label('Rally lane '+(m.bell+1)+' to heal your army   •   '+Math.ceil(36-time)+'s',495,204,15,coopColor)
+  const x=123,y=268+m.bell*70
+  disk(x,y,18,ink);gem(x,y,12,coopColor);gem(x,y,6,paper)
+ }
+ if(m.star>=0&&!m.claimed&&time>=7&&time<17){
+  const x=150+7*Math.sin(time*3),y=268+m.star*70
+  disk(x,y,18,ink);star(x,y,13)
+  plaque(343,181,314,36,gold,ink)
+  label('Deploy in lane '+(m.star+1)+' for +3 supply   •   '+Math.ceil(17-time)+'s',500,204,15,gold)
+ }
+}
+function shadowKnight(u,swing){
+ const c=u.shade===1?'#ac8cff':'#eb6599'
+ g.save();g.scale(1.1,1.1)
+ for(let j=0;j<6;j++){const a=time*2+j*Math.PI/3;gem(24*Math.cos(a),-25+23*Math.sin(a),4,c)}
+ poly([-18,-37,2,-40,24,-9,14,-13,23,-1,-7,-7],c)
+ soldier(0,0,-1,2,time*2%2,swing,u.hit>0,3)
+ poly([-15,-42,-18,-57,-6,-49,0,-60,5,-49,15,-57,12,-42],ink)
+ poly([-13,-43,-15,-52,-6,-46,0,-56,5,-46,12,-52,10,-43],c)
+ gem(0,-46,4,paper)
+ g.restore()
+}
 function persist(){if(offline||damagedSave)return;try{localStorage.setItem('ember4',JSON.stringify(save))}catch{offline=true}}
 let stage=nextConquest(save.won),map=true,buttons=[],clock=0,confirmReset=false
 const open=i=>unlocked(i,save.won),count=()=>net||stand?8:types.filter(t=>t[7]<=save.won.length).length
@@ -2212,7 +2490,13 @@ if(u.x<104||u.x>896){
 }
 g.translate(x+d*(swing*5-Math.max(0,u.hit)*37),y)
 g.rotate(d*(swing*.085-Math.max(0,u.hit)*.9))
-if(k>=6)drawSiege({...u,x:0,worldX:u.x,color:C},0);else if(u.elite){g.scale(d,1);warden(swing,step);g.scale(d,1)}else soldier(0,0,d,k,step,swing,u.hit>0,house)
+if(u.champion){
+ g.save();g.scale(1.16,1.16);soldier(0,0,d,k,step,swing,u.hit>0,house);g.restore()
+ const color=champions[house][3]
+ gem(0,-55,8,ink);gem(0,-55,5,color);gem(0,-55,2,white)
+ box(-15,2,30,3,color)
+}else if(u.shade)shadowKnight(u,swing)
+else if(k>=6)drawSiege({...u,x:0,worldX:u.x,color:C},0);else if(u.elite){g.scale(d,1);warden(swing,step);g.scale(d,1)}else soldier(0,0,d,k,step,swing,u.hit>0,house)
 if(swing>.3&&[0,2,4].includes(k)){
 g.scale(d,1);g.beginPath();g.arc(10,-20,28,-1.4,-1.4+swing*1.46);g.strokeStyle='#fff6cdad';g.lineWidth=3;g.stroke()}
 g.restore()
@@ -2237,18 +2521,83 @@ g.restore()}
 
 
 let danger=-1,aiming=false,alerts=[],wave,round,cinema=0,elapsed=0,ending=false,leaving=false,accum=0
-function enter(){stand=null;reset()}
+function enter(){kingdomOpen=false;stand=null;reset()}
+// Only player-ordered troops can signal Mira. Starting units never trigger it.
+let flare=null
+function signalMira(l,k){
+ if(!flare||flare.l>=0||!(k===1||frontLine(k)))return
+ const recruit=units.at(-1)
+ recruit.signals=true
+ if(!units.some(u=>u.signals&&u.d===1&&u.h>0&&u.l===l&&(u.k===1)!==(k===1)))return
+ flare.l=l;flare.start=time
+ cue('arrow',.49,250);cue('roar',.21,490)
+ note('Mira’s flare!    •    Fire sweeps lane '+(l+1),2.2)
+ for(const u of units)if(u.d===-1&&u.l===l&&u.h>0){
+  hurt(u,55,u.x,5,true)
+  fx.push({x:u.x,y:273+70*l,k:0,a:0})
+ }
+ units=units.filter(u=>u.h>0)
+}
+function flareHint(){
+ if(!flare||flare.l>=0||time>20||state==='paused'||state==='end')return ''
+ const recruit=units.find(u=>u.signals&&u.h>0&&u.l===lane)||units.find(u=>u.signals&&u.h>0)
+ if(!recruit)return choice===1?'Send an Archer, then a Guard in the same lane':frontLine(choice)?'Send a '+types[choice][0]+', then an Archer in the same lane':'Pair a Guard and an Archer in one lane'
+ const needBow=recruit.k!==1
+ const selected=needBow?choice===1:frontLine(choice)
+ return (lane!==recruit.l?'↑ ↓   Choose lane '+(recruit.l+1):selected?(padMode?'A':'Space')+'   Send '+types[choice][0]+' in lane '+(lane+1):'← →   Pick '+(needBow?'Archer':'Guard')+' for lane '+(lane+1))
+}
+function flareArt(){
+ if(!flare||state==='end'||state==='paused')return
+ const l=flare.l
+ if(l<0){
+  if(!flareHint()||aiming||placing||pending||mission?.star>=0&&!mission.claimed&&time>=7&&time<17)return
+  const unit=units.find(u=>u.signals&&u.h>0&&u.l===lane)||units.find(u=>u.signals&&u.h>0)
+  if(wave-time>6&&!units.some(u=>u.elite)){
+   plaque(289,163,422,57,'#f8b567','#19152ae8')
+   fire(316,207,.64)
+   label('MIRA’S FLARE    •    Burn one lane once per battle',512,184,14,gold)
+   label(flareHint(),512,207,16,paper)
+  }
+  const x=218+80*(unit&&unit.k!==1?1:frontLine(choice)||!unit&&choice===1?choice:0)
+  const y=514+Math.sin(clock*6)*3
+  poly([x-9,y-8,x+9,y-8,x,y+3],ink);poly([x-6,y-6,x+6,y-6,x,y+1],gold)
+  if(unit){const yy=269+70*unit.l;fire(117,yy+17,.55);gem(117,yy+18,5,gold)}
+  return
+ }
+ const t=time-flare.start
+ if(t>1.25)return
+ g.save()
+ const y=269+l*70
+ g.globalAlpha=Math.min(1,(1.25-t)*2)
+ box(51,y-30,882,60,'#ff8e2133')
+ for(let i=0;i<32;i++){
+  const age=t-i*.014
+  if(age<0||age>.8)continue
+  const x=66+i*27
+  const h=Math.sin(age*Math.PI/.8)
+  fire(x,y+21,h*(.5+.3*Math.sin(i*7)))
+  gem(x+8,y+12-age*82,3*h,paper)
+ }
+ g.restore()
+}
 function reset(){
+ mission=null
+ flare=net||stand?null:{l:-1}
 cardHover=-1;command=0;casts=[]
 pending=null;retrying=false;shots=[];earned=0;deployed=0;kills=0;bestNew=false;fallen=false;flag=-1;placing=false;lock=0;dust=[];nextStep=0;wonBattle=false;aiming=false;alerts=[];danger=-1;round=0;wave=17;elapsed=0;cinema=0;ending=false;leaving=false;accum=0;confirmReset=false
 map=false;hover=-1;units=[];fx=[];hp=[6,6];mana=7;time=0;next=3;choice=0;lane=1;guide=false;guideBack=false;state='ready';msg='';until=0;power=50;reward=0
 heldLine=false;raidQueue=[];if(stand){startWave();return}
 if(!net){
+ mana+=save.haven*.25;power+=save.watch*5
+ if(save.bridge===true&&!save.won.length)mana++
  if(save.won.includes(4))power+=25
  if(save.won.includes(3))mana+=1
+ power=Math.min(power,100)
 }
 scenery();bg.getContext('2d').drawImage(canvas,0,0,1000,640)
-for(let d of [1,-1]){add(d,0,d<0&&stage>=2?3:0,500-d*215);add(d,1,0,500-d*109);add(d,1,1,500-d*175);add(d,2,2,500-d*260);add(d,3,d<0&&stage>=3?4:0,500-d*155)}}
+for(let d of [1,-1]){add(d,0,d<0&&stage>=2?3:0,500-d*215);add(d,1,0,500-d*109);add(d,1,1,500-d*175);add(d,2,2,500-d*260);add(d,3,d<0&&stage>=3?4:0,500-d*155)}
+ if(!net&&!stand)newMission()
+}
 // The latest deployment order replaces any waiting one. Supply is only spent on arrival.
 let guide=false,guideBack=false,padMode=false;let pending=null,retrying=false,shots=[],earned=0,deployed=0,kills=0,bestNew=false,fallen=false
 let wonBattle=false
@@ -2260,7 +2609,7 @@ function send(l,k,partner=false){
  if(state==='ready'){if(!stand||stand.n===1)cue('roar',.2);if(flag!==-1)lock=8}
  if(!partner){pending=null;msg=''}
  cue('step',.48,90);state='play'
- mana=Math.max(0,mana-types[k][1]);add(1,l,k);deployed++
+ mana=Math.max(0,mana-types[k][1]);add(1,l,k);deployed++;signalMira(l,k);starOrder(l)
 }
 function deploy(l){
  if(net)return sendOrder(l)
@@ -2283,7 +2632,8 @@ function hurt(v,n,x,k,impact=false){
  v.h-=n
  if(v.h<=0){
   if(v.d<0)kills++
-  if(v.elite){fallen=true;heldLine=!stand&&stage===5&&v.x>500;note(heldLine?'Warden stopped before midfield!':'Warden defeated',2.2);cue('roar',.22)}
+  if(v.shade){fallen=true;note(foeNames[v.shade]+' defeated!',2);cue('roar',.3)}
+  else if(v.elite){fallen=true;heldLine=!stand&&stage===5&&v.x>500;note(heldLine?'Warden stopped before midfield!':'Warden defeated',2.2);cue('roar',.22)}
   dust.push({age:0,c:side(v.d),x:v.x,y:270+70*v.l})
  }
  v.hit=.13;fx.push({x:v.x,y:288+70*v.l,from:x,k,a:0})
@@ -2354,6 +2704,16 @@ function finish(){
  if(!wonBattle)return
  cue('roar',.35)
  save.best??={};save.stars??={}
+ const defense=mission?.defense||0
+ if(!save.won.includes(stage)||defense&&!(save.defended&defense)){
+  const rank=heroLevel()
+  save.renown[save.house]=Math.min(4,save.renown[save.house]+1)
+  mission.ranked=rank!==heroLevel()
+  if(defense){
+   save.defended|=defense
+   save.coins+=2;mission.prize=2
+  }
+ }
  let seconds=Math.ceil(time-1e-8)
  bestNew=!!save.best[stage]&&seconds<save.best[stage]
  save.best[stage]=Math.min(save.best[stage]||Infinity,seconds)
@@ -2451,6 +2811,11 @@ function channelWarden(dt){
  if(boss.cast>0)return
  boss.spent=true
  const frost=!stand&&stage===4
+ if(boss.shade){
+  if(boss.shade===1)for(const u of units){if(u.d>0&&u.l===boss.l)u.ice=2.25}
+  else for(const u of units){if(u.d>0&&Math.abs(u.l-boss.l)<=1)hurt(u,36,boss.x,8)}
+  cue('boom',.4,boss.x);return
+ }
  for(let v of units)if(v.d>0&&v.h>0&&v.l===boss.l){
   if(frost){v.cd=Math.max(v.cd,1.7);v.ice=1.7}
   else hurt(v,48,boss.x,8)
@@ -2487,6 +2852,7 @@ function advance(dt){
     if(u.k===3&&enemy.k===4)n*=3
     if(u.k===4&&u.charge){n*=2.6;u.charge=false}
     if(u.elite)n*=1.25
+    if(u.champion)n*=1.12+.08*heroLevel()
     if(u.k===1||u.k===5||u.k===7){
      shots.push({target:enemy,to:enemy.x,from:u.x,k:u.k,n,age:0,span:Math.max(.085,dist/(u.k===7?365:u.k===1?600:870))})
      cue(u.k===7?'boom':'arrow',.25,u.x)
@@ -2540,7 +2906,7 @@ function tick(dt){
  mana=Math.min(10,mana+dt*.94*((1+(stand?stand.boost[2]*.12:.08*save.level[2]))*houseBonus(2)))
  moveShots(dt)
  if(pending&&!need(pending.l,pending.k))send(pending.l,pending.k)
- if(stand){stand.age+=dt;spawnWave()}else enemyTurn()
+ if(stand){stand.age+=dt;spawnWave()}else {listenForBell();enemyTurn()}
  channelWarden(dt)
  advance(dt)
  units=units.filter(u=>u.h>0)
@@ -2552,6 +2918,188 @@ plaque(x,y,w,h,active?gold:'#5c526b',active?gradient(y,y+h,'#654832','#382534'):
 label(s,x+w/2,y+h/2+sz*.34,sz,active?gold:white)
 buttons.push({x,y,w,h,fn})}
 function buy(i){let n=save.level[i];if(n<3&&save.coins>n){save.coins-=n+1;save.level[i]++;persist()}}
+let kingdomChoice=0
+const kingdomNames=['The first camp','Lantern Hall','River Gate','The Twin Towers','Crown Keep','The High Spires','Emberhold']
+function kingdomRemaining(){return Math.max(0,save.won.length-(save.haven||0)-(save.watch||0))}
+function kingdomReport(){
+ const n=save.won.length,left=kingdomRemaining()
+ return kingdomNames[n]+'. '+n+' of six beacons. '+(save.haven||0)+' Haven, '+(save.watch||0)+' Watch. '+(left?left+' unspent. Press 1 for Haven, 2 for Watch. Permanent choices.':n===6?'D replays the ending.':'Capture a keep to grow the kingdom.')+' Escape to return.'
+}
+function kingdomClose(){
+ kingdomOpen=false
+ if(ending&&save.won.length===6&&!kingdomRemaining())opening('finale')
+ else ending=false
+}
+function kingdomBuild(i){
+ if(!kingdomOpen||!kingdomRemaining()||(i!==0&&i!==1))return
+ const key=i?'watch':'haven'
+ kingdomChoice=i;save[key]=(save[key]||0)+1
+ persist();cue('roar',.23,i?735:265)
+}
+function kingdomKey(k){
+ if(k==='Escape')return kingdomClose()
+ if(!kingdomRemaining()){
+  if(k==='KeyD'&&save.won.length===6){kingdomOpen=false;opening('finale')}
+  else if(k==='Enter'||k==='Space')kingdomClose()
+  return
+ }
+ if(k==='ArrowLeft'||k==='ArrowRight')kingdomChoice=1-kingdomChoice
+ if(k==='Digit1'||k==='Digit2')kingdomBuild(k==='Digit1'?0:1)
+ if(k==='Space'||k==='Enter')kingdomBuild(kingdomChoice)
+}
+// Each keep adds masonry. Civilian homes and watch spires grow independently.
+function kingdomLandscape(final=false){
+ const n=save.won.length,h=save.haven||0,w=save.watch||0,night=w>h,C=palette[save.house]
+ g.save()
+ g.beginPath();g.rect(0,0,1000,372);g.clip()
+ if(passArt?.naturalWidth)g.drawImage(passArt,0,-39,1000,446)
+ else box(0,0,1000,375,gradient(0,375,'#392b52','#ff9d6a','#61415a'))
+ if(night){
+  box(0,0,1000,372,gradient(0,372,'#0e184fec','#24347d96','#21224588'))
+  for(let i=0;i<92;i++)disk(i*379%1000,37+i*521%190,1+.6*Math.sin(i+clock*2),'#fff2c3b0')
+ }
+ const dark='#251f38'
+ for(let i=0;i<122;i++){
+  const x=i*9-30,y=280+Math.sin(i*.31)*7-33*Math.cos(x*.009-1.3),ht=18+i*31%29
+  poly([x-18,y+16,x,y-ht,x+18,y+16],i%3?'#463554':'#352f50')
+ }
+ poly([0,258,180,294,385,245,610,245,845,292,1000,251,1000,375,0,375],dark)
+ poly([0,276,225,305,396,261,600,261,811,309,1000,272,1000,375,0,375],night?'#35445d':'#69644b')
+ poly([0,295,310,321,397,303,570,328,725,313,1000,286,1000,375,0,375],night?'#293352':'#3c4540')
+ for(let i=0;i<160;i++)box(i*167%1000,316+i*37%54,3+i%13,2,i%3?'#ffd78330':'#15162d77')
+ function flag(x,y){
+  const tail=3*Math.sin(clock*3+x)
+  box(x-1,y-23,3,28,dark);gem(x,y-24,4,gold)
+  poly([x+1,y-22,x+30,y-22+tail,x+23,y-15,x+30,y-9+tail,x+1,y-7],dark)
+  poly([x+2,y-21,x+27,y-21+tail,x+20,y-15,x+26,y-10+tail,x+2,y-9],C[1])
+  gem(x+10,y-15,4,paper)
+ }
+ function tower(x,y,r,height,roof){
+  box(x-r-2,y-2,r*2+4,height+5,dark)
+  box(x-r,y,r*2,height,'#e5a675')
+  box(x-r,y,r*.5,height,'#ffcf8f')
+  box(x+2,y,r-2,height,'#ac6660')
+  box(x+r-5,y,5,height,'#84455b')
+  for(let j=0;j<height-6;j+=7){
+   box(x-r+2+(j*11%(r*2-10)),y+j,7,3,'#6c324640')
+   if(j%21===0){box(x-r-1,y+j,r*2+2,3,'#713c4f');box(x-r,y+j,r*2,1,'#ffdf9b')}
+  }
+  for(let j=13;j<height;j+=23){
+   box(x-4,y+j-6,8,12,dark)
+   box(x-2,y+j-4,3,9,'#ffe797')
+  }
+  if(roof){
+   poly([x-r-7,y+3,x,y-roof-5,x+r+7,y+3],dark)
+   poly([x-r-3,y,x,y-roof,x+r+3,y],C[2])
+   poly([x-r-3,y,x,y-roof,x-4,y],C[1])
+   poly([x+4,y,x,y-roof,x+r+3,y],C[3])
+   for(let j=1;j<=3;j++)box(x-(r+3)*j/4,y-roof+roof*j/4,(r+3)*j/2,2,'#17152c55')
+  }else for(let j=-r;j<r;j+=11){box(x+j-2,y-10,11,12,dark);box(x+j,y-8,7,8,'#ffc288')}
+ }
+ function house(x,y,r){
+  box(x-r,y-23,r*2,25,dark);box(x-r+2,y-21,r*2-4,20,'#d28b60')
+  box(x-r+3,y-20,7,19,'#ffcc87')
+  box(x-5,y-15,10,15,dark)
+  box(x+9,y-16,8,10,dark);box(x+11,y-15,4,8,'#ffe692')
+  box(x+6,y-41,7,16,dark)
+  poly([x-r-5,y-18,x,y-45,x+r+5,y-18],dark)
+  poly([x-r-1,y-21,x,y-41,x+r,y-21],'#e46a41')
+  poly([x-3,y-21,x,y-41,x+r,y-21],'#9b3e42')
+  for(let j=0;j<4;j++){
+   const p=(clock*.5+j*.25+x)%1
+   disk(x+9+p*16,y-42-p*32,3+p*6,'rgba(255,218,166,'+(.32*(1-p))+')')
+  }
+ }
+ for(let j=0;j<w;j++){
+  const x=500+(j%2?1:-1)*(164+Math.floor(j/2)*68)
+  tower(x,231,14,58,0);fire(x,224,.64)
+ }
+ for(const d of [-1,1]){
+  if(n>=2)tower(500+d*62,222,37,53,0)
+  if(n>=3)tower(500+d*87,196,19,88,n>=5?45:0)
+  if(n>=4)tower(500+d*43,166,16,93,n>=5?37:0)
+  if(n>=6){tower(500+d*121,223,15,64,30);flag(500+d*121,193)}
+ }
+ if(n){
+  const top=217-10*n
+  tower(500,top,29,275-top,21+4*n)
+  flag(500,top-21-4*n)
+  box(487,top+1,26,31,C[3]);box(489,top+1,22,29,C[2])
+  insignia(500,top+16,9,save.house)
+  tower(500,242,42,40,0)
+  disk(500,263,17,dark);box(483,263,34,22,dark)
+  disk(500,264,13,'#ffad59');box(487,264,26,22,'#ffad59')
+  for(let d of [-1,1]){tower(500+d*40,232,12,53,0);fire(500+d*40,225,.48)}
+ }else{
+  poly([437,283,499,210,561,283],dark)
+  poly([442,280,499,215,556,280],C[1])
+  poly([482,281,499,215,556,280],C[2])
+  poly([480,281,499,235,520,281],dark)
+  flag(499,213);fire(519,284,.58)
+ }
+ for(let i=0;i<h;i++)house(500+(i%2?1:-1)*(174+Math.floor(i/2)*77),310+Math.floor(i/2)*7,27)
+ poly([482,282,518,282,536,309,509,332,570,375,416,375,473,328,489,311],night?'#a56c65':'#d29965')
+ poly([487,282,508,282,525,309,493,331,530,375,444,375,479,329,495,311],'#ffcd794d')
+ for(let i=0;i<8;i++)box(493+i*17%25-15,288+i*11,8+i%6,3,'#37203960')
+ for(const d of [-1,1]){
+  for(let j=0;j<7;j++){
+   const x=500+d*(365+j*28),y=350+Math.sin(j*8)*23
+   for(let m=0;m<4;m++){
+    const r=12+6*m
+    poly([x-r,y-95+28*m,x,y-144+28*m,x+r,y-95+28*m],j%2?'#1a2034':'#252943')
+    poly([x-d*r,y-95+28*m,x,y-144+28*m,x-d*8,y-95+28*m],'#ffbe6940')
+   }
+  }
+  for(let j=0;j<3;j++){
+   const x=500+d*(69+j*25),y=301+28*j
+   box(x-4,y-16,8,16,dark);box(x-7,y-20,14,5,dark)
+   if(j*2+(d===1?1:0)<n&&(!final||chapter.t>j*.3))fire(x,y-21,.34+j*.1)
+  }
+ }
+ if(final)for(let i=0;i<14;i++){
+  const t=(i/14+clock*.052)%1,x=500+Math.sin(t*6)*13+(i%2?1:-1)*(6+20*t),y=286+98*t
+  const scale=.47+t*.8
+  g.save();g.translate(x,y);g.scale(scale,scale)
+  if(night){box(-2,-29,2,23,dark);gem(-1,-29,4,paper)}
+  disk(0,-17,4,dark);poly([-6,-3,0,-17,6,-3],dark)
+  box(-4,-5,3,5,dark);box(1,-5,3,5,dark)
+  if(!night)gem(6,-9,3,gold)
+  g.restore()
+ }
+ box(0,0,1000,132,gradient(0,132,'#151126f7','#23132d97','#31183400'))
+ g.restore()
+}
+function kingdomScene(){
+ buttons=[]
+ const n=save.won.length,left=kingdomRemaining(),spent=!left
+ kingdomLandscape()
+ label('Y O U R    K I N G D O M',500,32,14,gold)
+ label(kingdomNames[n],500,79,43,coal,'center','Georgia')
+ label(kingdomNames[n],500,76,43,paper,'center','Georgia')
+ plaque(26,25,176,47,gold,ink)
+ label(n+' / 6 beacons lit',114,55,17,paper)
+ action(798,25,176,47,'Map  [Esc]',kingdomClose,false,gold,17)
+ box(0,372,1000,268,gradient(372,640,'#32243b','#131426'));box(0,370,1000,2,gold)
+ label(left?'How will you spend the beacon’s light?':n===6?'All six beacons burn':'Capture a keep to grow your kingdom',500,409,25,paper,'center','Georgia')
+ label(left?left+' available    •    Each choice is permanent and shapes the ending.':n===6?'Mira remembers who you chose to protect.':'Each new beacon lets you shelter families or arm the walls.',500,439,16,gold)
+ for(let i=0;i<2;i++){
+  const x=51+i*456,pick=!spent&&kingdomChoice===i,c=i?'#8ae1ff':'#ffc473',v=(i?save.watch:save.haven)||0
+  plaque(x,458,442,101,pick?c:'#605776',gradient(458,559,i?'#233953':'#512f37','#1b1a30'))
+  if(pick)gem(x+221,460,7,c)
+  if(i)insignia(x+45,509,23,0,c)
+  else fire(x+45,529,.8)
+  label((i?'Watch':'Haven')+'   •   '+v,x+85,490,22,c,'left','Georgia')
+  label((i?'Arm the walls':'Shelter families')+'    '+(spent?'':i?'[2]':'[1]'),x+85,515,16,paper,'left')
+  label((i?'+5 starting power':'+0.25 starting supply')+'   •   Total +'+(i?v*5:v/4),x+85,540,15,'#e6d9e9','left')
+  if(!spent)buttons.push({x,y:458,w:442,h:101,fn:()=>kingdomBuild(i)})
+ }
+ if(left)label('←  →   Choose      •      Space / A   Build      •      Esc / B   Decide later',500,605,16,white)
+ else{
+  const complete=n===6
+  if(complete)action(188,576,299,45,'Watch ending  [D]',()=>kingdomKey('KeyD'),false,gold,17)
+  action(complete?511:343,576,complete?299:314,45,complete&&ending?'Continue   [Enter]':'Return to map  [Enter]',kingdomClose,true,gold,17)
+ }
+}
 function world(){
 box(0,0,1000,640,ink)
 let atlasReady=islandArt?.naturalWidth
@@ -2571,15 +3119,19 @@ for(let i of [1,-1])for(let j of [1,-1]){
 }
 let total=lands.reduce((n,_,i)=>n+[1,2,4].filter(b=>medals(i)&b).length,0)
 star(583,34,10);label(total+' / 18',649,40,15,paper,'right')
-label(save.won.length+' / 6 keeps',482,40,15,white,'left')
+label(save.won.length+' / 6 fires',482,40,15,white,'left')
 label(campaignGoal(),655,67,14,gold,'right')
 
 lands.forEach(([name,x,y],i)=>{
 fort(x,y,i)
+if(invasion(i)){
+ disk(x+27,y-27,15,ink);disk(x+27,y-27,12+Math.sin(clock*4),'#ba3444')
+ label('!',x+27,y-21,17,paper)
+}
 buttons.push({x:x-61,y:y-40,w:122,h:i===3||i===4?106:100,fn:()=>stage=i})})
 label('← →   Choose a keep       ↑ ↓   Change army',23,67,13,white,'left');label('EMBER PASS',23,43,30,gold,'left','Georgia')
 
-btn(834,580,145,38,'Field guide [H]',help);label('YOUR ARMY',690,46,15,gold,'left');action(827,19,150,36,'Choose  [A]',()=>opening('army'),false,gold,14)
+btn(834,580,145,38,'Field guide [H]',help);label(champions[save.house][0]+'   Lv '+heroLevel(),690,46,17,gold,'left');action(827,19,150,36,'Heroes  [A]',()=>opening('army'),false,gold,14)
 houses.forEach(([s,c,b],i)=>{let y=72+i*48;btn(685,y,297,42,'',()=>{save.house=i;persist()},save.house==i);insignia(706,y+20,11,i,c);label(s,728,y+27,16,c,'left');label(b,965,y+27,14,white,'right')})
 label(padMode?'ARMORY    X  Y  RB':'ARMORY    1–3',689,241,15,gold,'left');label('◆ '+save.coins+(save.coins===1?' crown':' crowns'),975,241,15,gold,'right')
 upgrades.forEach(([s,b],i)=>{
@@ -2622,19 +3174,21 @@ label(lands[stage][0],19,591,22,gold,'left','Georgia')
 if(save.won.includes(stage))rank(207,585,medals(stage),10,24)
 else if(open(stage))label('Wave   •   '+(stage===5?'Ash Warden':stage===4?'Ice Warden':raids[stage][0]),390,589,14,red,'right')
 const loot=types.filter(t=>t[7]===save.won.length+1).map(t=>t[0])
-label(!open(stage)?lockedReason(stage):save.won.includes(stage)?'Captured  •  '+(save.best?.[stage]?'Best time '+formatTime(save.best[stage]):'Replay for practice'):'First win   •   3 crowns'+(loot.length?' + '+loot.join(' & '):''),19,619,15,white,'left')
-action(420,573,245,51,open(stage)?(save.won.includes(stage)?'Replay   [Enter]':'Attack   [Enter]'):'Locked',()=>{if(open(stage))enter()},open(stage),gold,17)
-action(253,507,191,38,padMode?'Duel   [Start]':'Replay story   [D]',()=>opening(),false,gold,15)
-if(hosted)action(457,507,194,38,'Online play  [V]',()=>onlineMenu(),true,blue,16)
-btn(30,493,192,55,'',tryStand,true)
-label(padMode?'Last Stand  [LB]':'Last Stand  [S]',126,516,17,gold)
-label((record?'Best '+record:'Survival')+'   •   Co-op [C]',126,536,13,white)
+label(!open(stage)?lockedReason(stage):invasion(stage)?'Counterattack   •   +2 crowns if defended':save.won.includes(stage)?'Captured  •  '+(save.best?.[stage]?'Best time '+formatTime(save.best[stage]):'Replay for practice'):'First win   •   3 crowns'+(loot.length?' + '+loot.join(' & '):''),19,619,15,white,'left')
+action(420,573,245,51,open(stage)?invasion(stage)?'Defend   [Enter]':(save.won.includes(stage)?'Replay   [Enter]':'Attack   [Enter]'):'Locked',()=>{if(open(stage))enter()},open(stage),gold,17)
+const unspent=kingdomRemaining()
+action(25,501,165,45,'Kingdom '+(unspent?'+'+unspent+'  ':' ')+(padMode?'[L3]':'[B]'),visitRealm,!!unspent,gold,15)
+action(197,501,121,45,padMode?'Story [Start]':'Story [D]',()=>opening(),false,gold,14)
+btn(325,497,163,52,'',tryStand,true)
+label(padMode?'Last Stand [LB]':'Last Stand [S]',406,518,15,gold)
+label((record?'Best '+record:'Survival')+' • Co-op [C]',406,538,13,white)
+if(hosted)action(495,501,159,45,'Online play [V]',()=>onlineMenu(),true,blue,15)
 btn(688,581,141,38,'New campaign',()=>confirmReset=true)
 if(confirmReset){buttons=[];box(0,0,1000,640,'#121021dc');panel(244,203,512,229,gold)
 label('Erase campaign?',500,262,31,gold,'center','Georgia')
 label('All territories, upgrades and crowns will be lost.',500,307,17)
 btn(285,348,200,48,'Cancel',()=>confirmReset=false,true)
-btn(515,348,200,48,'Erase progress',()=>{confirmReset=false;offline=false;damagedSave=false;save={house:0,won:[],level:[0,0,0],coins:0};stage=0;persist();opening()})}
+btn(515,348,200,48,'Erase progress',()=>{confirmReset=false;offline=false;damagedSave=false;save={house:0,won:[],level:[0,0,0],coins:0};stage=0;initRealm();persist();opening()})}
 else label(damagedSave?'Save unreadable. Reset with New campaign.':offline?'Saving unavailable • session only':'Autosave',833,634,12,offline?red:'#aea7b9')}
 
 function exitBattle(){
@@ -2654,8 +3208,8 @@ function goMap(){if(stand){stage=stand.home;stand=null}
  guide=false;cinema=0;aiming=false;placing=false;leaving=false;retrying=false
  map=true;confirmReset=false;hover=-1;pending=null
  if(state==='end'&&wonBattle){
-  if(ending){opening('finale');return}
   stage=nextConquest(save.won)
+  if(reward&&kingdomRemaining())visitRealm()
  }
 }
 function pause(){
@@ -2684,26 +3238,31 @@ function describe(){
  if(!statusNode)return
  let report
  if(net?.closed)report=net.info+' Escape to leave.'
- else if(net&&net.phase!=='play')report=net.mode==='menu'?(net.busy?'Connecting to room.':(net.info||'Online.')+' Enter creates a duel. S creates co-op Last Stand. J joins by code.'):((net.coop?'Co-op Last Stand. ':'')+'Room '+net.code+' '+net.phase+'. '+houses[net.pick][0]+'. '+(net.wait?'Reconnecting':net.phase==='count'?net.count:net.slots[net.index]?.ready?'Ready. Waiting for the other players.':'Press Enter to ready.'))
- else if(net?.survival?.gifts)report='Wave '+stand.n+' cleared. Vote for '+gifts[stand.gifts[net.selection]][0]+'. Left or right to choose, Space to vote.'
+ else if(net&&net.phase!=='play')report=net.mode==='menu'?(net.busy?'Connecting to room.':(net.info||'Online.')+' Enter creates a duel. K creates a co-op campaign. S creates co-op Last Stand. J joins by code.'):((net.campaign?(net.phase==='over'?(net.winner===0?'All six keeps captured. ':'Campaign ended. '):'Co-op Six Keeps. '):net.coop?'Co-op Last Stand. ':'')+'Room '+net.code+' '+net.phase+'. '+houses[net.pick][0]+'. '+(net.wait?'Reconnecting':net.phase==='count'?net.count:net.slots[net.index]?.ready?'Ready. Waiting for the other players.':'Press Enter to ready.'))
+ else if(net?.survival?.gifts)report=(net.campaign?lands[stage][0]+' taken. Vote for ':'Wave '+stand.n+' cleared. Vote for ')+gifts[stand.gifts[net.selection]][0]+'. Left or right to choose, Space to vote.'
  else if(chapter)report=chapterText()
  else if(guide)report='Field guide. Press H to return. Left and right change troops. Up and down change lane. Space deploys. R rallies. E changes commander power. X casts. P pauses.'
+ else if(map&&kingdomOpen)report=kingdomReport()
  else if(map)report=confirmReset?'Erase campaign? Escape cancels.':lands[stage][0]+(open(stage)?'. Enter to fight. '+campaignGoal()+'.':'. Locked. '+lockedReason(stage))+(stage===3?' Oakheart grants one starting supply.':stage===4?' Starfell grants 25 starting power.':'')+' '+houses[save.house][0]+', '+save.coins+' crowns. S for Last Stand. C for local co-op. H for help.'
  else if(cinema)report='Ember Pass. Press Enter to skip the introduction.'
  else if(state==='paused')report=retrying?'Restart? T confirms. Space resumes.':leaving?'Leave battle? Escape confirms. Space resumes.':'Paused. Space resumes.'
  else if(state==='draft')report=stand.back?'Retire? Enter confirms. Escape cancels.':'Wave '+stand.n+' cleared. '+gifts[stand.gifts[stand.pick]].slice(0,3).join('. ')+'. Use left and right, then Space.'
- else if(state==='end')report=stand?waveLabel(stand.cleared)+' cleared':wonBattle?'Victory':'Defeat'
- else report=(net?.coop&&stand?'Online Last Stand. Wave '+stand.n+'. '+lands[stage][0]+(net.mark&&!net.mark.mine&&net.mark.end>clock?'. Ally ping lane '+(net.mark.l+1):''):net?'Online match at '+lands[stage][0]:stand?'Wave '+stand.n:lands[stage][0])+'. Lane '+(lane+1)+'. '+types[choice][0]+'. Gate '+hp[0]+(pending?'. Queued '+types[pending.k][0]+' lane '+(pending.l+1):'')+(power===100?'. '+orders[command]+' ready':'')+(danger>=0?'. Enemy strike lane '+(danger+1):'')
+ else if(state==='end')report=stand?waveLabel(stand.cleared)+' cleared':wonBattle?(reward?'Victory. '+save.won.length+' of six beacons lit.':'Victory'):'Defeat'
+ else report=(net?.coop&&stand?(net.campaign?'Six Keeps. Enemy gate '+hp[1]+'. Keep ':'Online Last Stand. Wave ')+stand.n+'. '+lands[stage][0]+(net.mark&&!net.mark.mine&&net.mark.end>clock?'. Ally ping lane '+(net.mark.l+1):''):net?'Online match at '+lands[stage][0]:stand?'Wave '+stand.n:lands[stage][0])+'. Lane '+(lane+1)+'. '+types[choice][0]+'. Gate '+hp[0]+(pending?'. Queued '+types[pending.k][0]+' lane '+(pending.l+1):'')+(power===100?'. '+orders[command]+' ready':'')+(danger>=0?'. Enemy strike lane '+(danger+1):'')
  if(!net&&stand&&!guide&&(state==='ready'||state==='play')){
   let p=stand.partner
   if(p)report+=' Player two, lane '+(p.lane+1)+', '+types[p.choice][0]+'. W S lane, A D troop, G deploy.'
   else if(state==='ready'&&stand.n===1)report+=' C for local co-op.'
  }
+ if(!map&&!chapter&&!net&&!stand&&!guide&&flareHint())report+='. '+flareHint()
+ if(!chapter&&!net&&!guide&&map&&!kingdomOpen&&!confirmReset)report+=' B for kingdom. '+(invasion(stage)?'Under attack. Defend for two crowns.':'')
+ if(!map&&!net&&mission&&!mission.used&&!guide&&['play','ready'].includes(state))report+='. B calls '+champions[save.house][0]+' to this lane.'
  if(report!==lastStatus){statusNode.textContent=report;lastStatus=report}
 }
 function draw(){
 describe()
 buttons=[];if(net&&!['play','count'].includes(net.phase)){onlineScene();return}if(chapter){storyScene();return}if(guide){showGuide();return}
+if(map&&kingdomOpen){kingdomScene();return}
 if(map){world();if(confirmReset)return}
 if(!cinema&&(map||state!='paused'&&state!='end')){
 let x=map?264:680,y=map?19:88
@@ -2716,7 +3275,7 @@ if(!cinema&&state!='end'&&state!='paused')btn(893,88,36,32,'?',help,false,17)
 if(cinema||state=='paused'||state=='end')g.drawImage(bg,0,0)
 topBar()
 for(let l=0;l<4;l++)laneMarker(l)
-bannerUI();bossLine();for(let u of units)if(u.k===1)animateUnit(u);for(let u of units)if(u.k!==1)animateUnit(u);particles();flying();drawCasts()
+bannerUI();heroPanel();bossLine();flareArt();for(let u of units)if(u.k===1)animateUnit(u);for(let u of units)if(u.k!==1)animateUnit(u);particles();flying();drawCasts()
 for(let f of fx){let p=f.a/.28,x=f.x,y=f.y-23
 if(f.k===7){disk(x,y,30*p,'#ff872484');disk(x,y,20*(1-p),gold)}
 if(f.k===8){g.save();g.globalAlpha=1-p;disk(x,y,12+p*42,'#ff722677');disk(x,y,24*(1-p),gold);line(x-70,y-155,x,y,'#ffdc76',9*(1-p));g.restore()}
@@ -2764,6 +3323,7 @@ function key(k,padInput=false){
  padMode=padInput;hover=cardHover=-1
  if(k==='KeyM'||k==='KeyF'){toggleSound(k==='KeyM');return}
  if(net&&netKey(k))return
+ if(!net&&!chapter&&map&&kingdomOpen){kingdomKey(k);return}
  if(!net&&hosted&&map&&!guide&&!confirmReset&&(!chapter||chapter.page==='story')&&k==='KeyV'){onlineMenu();return}
  if(chapter){storyKey(k);return}
  if(guide){if(['KeyH','Escape','Enter','Space','KeyP'].includes(k))help();return}
@@ -2773,6 +3333,7 @@ function key(k,padInput=false){
  if(map){
   if(confirmReset){if(k==='Escape'||k==='Enter'||k==='Space')confirmReset=false;return}
   if(k==='KeyD'||k==='KeyP'&&padInput){opening();return}
+  if(k==='KeyB'){visitRealm();return}
   if(k==='KeyA'){opening('army');return}
   if(k==='KeyC'){tryStand(true);return}
   if(k==='KeyS'||k==='KeyR'&&padInput){tryStand();return}
@@ -2806,6 +3367,7 @@ function key(k,padInput=false){
  lane=(lane+v+4)%4
  if(/^Digit[1-8]$/.test(k))selectUnit(+k[5]-1)
  if(k==='KeyE')cycleCommand()
+ if(k==='KeyB')callHero()
  if(k==='KeyR')raise(lane)
  if(k==='Space')deploy(lane)
  if(k==='KeyX'){placing=false;special()}
@@ -2816,7 +3378,7 @@ onkeydown=e=>{
  if(!e.repeat)key(e.code)
 }
 let previous=[]
-const commands=[[11,'KeyV'],[12,'ArrowUp'],[13,'ArrowDown'],[14,'ArrowLeft'],[15,'ArrowRight'],[8,'KeyH'],[9,'KeyP'],[1,'Escape'],[4,'KeyR'],[3,'Digit2'],[5,'Digit3'],[2,'KeyX'],[0,'Space']]
+const commands=[[10,'KeyB'],[11,'KeyV'],[12,'ArrowUp'],[13,'ArrowDown'],[14,'ArrowLeft'],[15,'ArrowRight'],[8,'KeyH'],[9,'KeyP'],[1,'Escape'],[4,'KeyR'],[3,'Digit2'],[5,'Digit3'],[2,'KeyX'],[0,'Space']]
 function pad(){
  let p=Array.from(navigator.getGamepads?.()||[]).find(Boolean)
  if(!p||net?.typing){previous=[];return}
