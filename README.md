@@ -12,7 +12,17 @@ On the campaign map, press **B** for your kingdom. Each first capture adds a bui
 
 Press **A** on the map to choose your hero and army. Once per solo campaign battle, press **B** or click the hero card to send a champion down your selected lane for free. Eira freezes enemies, Soren scorches enemies and Nia restores allied health. The selected hero levels up at one and four first-time captures or successful counterattack defenses.
 
-After your second and fourth conquests, look for the red alert on a previously captured keep. Defend it for two crowns. Losing never removes a keep. Watch for a falling star to collect by deploying in its lane, or a bell calling for a rally to heal the army.
+## The Great Clash
+
+[Open city defense](https://ember-pass.onrender.com/#defend) or press **G** on the map. Before your first capture, Ember Pass is a practice field. Every captured city gets one counterattack. Select the keep and press Enter to fortify it, or choose **Replay conquest** for a lane battle. The first successful field defense gives the host two crowns and hero renown. Losing never removes your city. Spend crowns on permanent defenses shared across the six keeps. The first rank costs one crown and the second costs two.
+
+Choose shields, archers or cavalry. Tap the field or use the D-pad or arrows and Enter (A) to place up to three squads. Undo with Z (LB). Charge with Space (X). During combat, select Rally to heal a group or spend a reserve bar to send a fresh squad. Watch the incoming giant and reinforce the weak side.
+
+For **2–4 players**, choose **Invite allies**, copy the invite, and have everyone ready up. All players share the host’s walls and have separate reserves. The horn sounds after 15 seconds. Each commander has a different marker color. Leaving ends the battle for everyone. GitHub Pages and Render save progress separately, so use the Render link for your co-op campaign.
+
+## Lane battles
+
+ Watch for a falling star to collect by deploying in its lane, or a bell calling for a rally to heal the army.
 
 ## Six Keeps online campaign
 

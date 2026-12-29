@@ -40,6 +40,8 @@ async function loadSolo(){
  let html=template
  for(let [tag,data] of assets)html=html.replace(tag,()=>data)
  const page=new DOMParser().parseFromString(html,'text/html')
+ const [field,sim]=await Promise.all([get('clash.html'),get('clash.js')])
+ window.clashTemplate=field.replace('@@sim@@',()=>sim)
  const game=document.createElement('script')
  game.src='client.js'
  game.onerror=()=>location.replace('https://ember-pass.onrender.com/')

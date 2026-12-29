@@ -1,0 +1,271 @@
+'use strict'
+// Commands plus a seed describe the whole siege. Rendering never advances the combat RNG.
+const W=1200,H=760,lo=244,hi=565,blue='#69deff',red='#ff7059',gold='#ffcf73',white='#fff5dc',ink='#141322',paper=white
+const houses=[['',blue]],net=null,save={house:0},regaliaId=()=>0
+const clamp=(x,a,b)=>Math.max(a,Math.min(b,x)),rand=(n=1)=>Math.random()*n
+let army,shots,particles,phase,siege,buff,age,clock=0,charge,choice,placements,focus,wall,kills,shakes,waves,notice,ttl,paused,cursor,first,fallen,victories
+const names=['Shields','Archers','Cavalry','Rally'],ranks=[0,1,4]
+let size,reserveSeconds,seed,stock,party,pressure,maxWall,stone,powerTowers,watchBows,engines,nextBolt,nextRock,lastWave,serial
+const headless=typeof document==='undefined'
+function roll(limit=1){
+ seed=(Math.imul(seed,1664525)+1013904223)>>>0
+ return seed/4294967296*limit
+}
+function start(){
+ seed=config.seed>>>0
+ party=config.players
+ siege=config.level
+ buff=[0,0,0];victories=0
+ phase='deploy';waves=0;army=[];shots=[];particles=[];fallen=[];age=kills=ttl=shakes=lastWave=serial=0
+ choice=0;placements=Array.from({length:party},()=>[]);focus=404;wall=100;paused=false;cursor=null;first=false
+ stock=Array(party).fill(3);charge=3
+ size=[[9,9,7],[6,6,5],[5,5,4],[5,5,4]][party-1]
+ reserveSeconds=[siege===1?5.8:6.2,6.6,7.3,8.2][party-1]
+ pressure=[1,1.09,1.15,1.24][party-1]
+ const [walls,towers,bows,catapults]=config.up
+ maxWall=stone=100+30*walls
+ powerTowers=towers;watchBows=bows;engines=catapults
+ nextBolt=3;nextRock=5
+ for(let d of [1,-1]){
+  for(let r=0;r<15;r++){
+   for(let j=0;j<3;j++)spawn(d,0,600-d*(225+28*j),256+r*21)
+   spawn(d,1,600-d*377,256+r*21)
+  }
+  for(let i=0;i<6;i++)spawn(d,2,600-d*333,251+(i%3)*24+(i>2?252:0))
+ }
+ for(let i=0;i<2+siege;i++)group(-1,[0,1,0,2,0][i],290+i*55,1044+62*(i%2))
+ const giant=spawn(-1,0,982,390)
+ giant.giant=true;giant.h=giant.max=Math.round((400+90*siege)*pressure)
+ giant.windup=0;giant.boulder=5;giant.cd=0
+}
+function spawn(d,k,x,y,owner=-1){
+ const h=[112,55,119][k]*(d===1?1.08:pressure*(.95+.025*(siege-1)))
+ const u={d,k,x:x+roll(3),y:y+roll(3),h,max:h,cd:roll(.65),swing:0,hit:0,boost:0,ride:k===2,walking:false,id:serial++,target:null,owner,giant:false}
+ army.push(u);return u
+}
+function group(d,k,y,x,owner=-1){
+ const count=d===1?size[k]:[9,9,7][k],rows=Math.ceil(count/2),sep=k===2?26:21,squad=[]
+ y=clamp(y,lo+sep*(rows-1)/2,hi-sep*(rows-1)/2)
+ for(let i=0;i<count;i++)squad.push(spawn(d,k,x-d*Math.floor(i/rows)*(k===2?37:26),y+(i%rows-(rows-1)/2)*sep,owner))
+ return squad
+}
+function announce(s,t=1.4){notice=s;ttl=t}
+function begin(){
+ if(phase!=='deploy')return false
+ phase='fight';age=0;cursor=null
+ if(!headless)horn()
+ announce('CHARGE!',1.35);return true
+}
+function reserves(i){return stock[i]||0}
+function canUndo(i){return phase==='deploy'&&!!placements[i]?.length}
+function arrival(x,y,k=choice){
+ if(phase==='deploy')return clamp(x,109,462)
+ let xx=435
+ for(const u of army){
+  if(u.d===1&&Math.abs(u.y-y)<78&&u.k!==1)xx=Math.min(xx,u.x-56)
+  if(u.d===-1&&Math.abs(u.y-y)<96)xx=Math.min(xx,u.x-140)
+ }
+ return Math.max(72,k===1?xx-70:xx)
+}
+function order(i,k,x,y){
+ if(!Number.isInteger(i)||i<0||i>=party||!Number.isInteger(k)||k<0||k>4)return false
+ if(k===4){
+  if(!canUndo(i))return false
+  const gone=placements[i].pop()
+  army=army.filter(u=>!gone.includes(u));stock[i]++;if(!headless)sound(170,.08)
+  return true
+ }
+ if(!Number.isFinite(x)||!Number.isFinite(y)||x<0||x>W||y<0||y>H)return false
+ const prep=phase==='deploy'
+ if(!prep&&phase!=='fight')return false
+ y=clamp(y,lo,hi)
+ if(stock[i]<1){announce(prep?'Ready to charge':'Reinforcements arriving soon',1);return false}
+ if(k===3){
+  if(prep)return false
+  const friends=army.filter(u=>u.d===1&&(u.x-x)**2+(u.y-y)**2<113*113)
+  if(!friends.length){announce('Aim the banner at your troops');return false}
+  for(let u of friends){u.boost=7;u.h=Math.min(u.max,u.h+28);burst(u.x,u.y-16,gold,3)}
+  announce('Rally!   +'+friends.length+' inspired');if(!headless)horn()
+ }else{
+  const squad=group(1,k,y,arrival(x,y,k),i)
+  if(prep)placements[i].push(squad)
+  for(let u of squad)burst(u.x,u.y,blue,3)
+  if(!headless)sound(k===2?176:300,.1)
+ }
+ stock[i]--;return true
+}
+function burst(x,y,c,n=5){
+ if(headless)return
+ for(let i=0;i<n&&particles.length<500;i++)particles.push({x,y,vx:rand(142)-71,vy:-rand(104),life:.2+rand(.3),c})
+}
+function strike(v,amount,thrust=0){
+ if(v.h<=0)return
+ v.h-=amount*(v.boost>0?.68:1);v.hit=.095
+ if(thrust&&!v.giant){v.x=clamp(v.x-v.d*thrust,65,1166);shakes=Math.max(shakes,3)}
+ if(v.h<=0){
+  if(v.d===-1)kills++
+  if(!headless)fallen.push({...v,target:null,life:1.7})
+  burst(v.x,v.y-11,v.d>0?blue:red,7)
+  if(v.giant){announce('Siege giant down!',1.6);shakes=6;if(!headless)horn()}
+ }else burst(v.x,v.y-16,gold,thrust?8:2)
+ if(!headless&&rand()<.14)clank()
+}
+function hitWall(amount,y){
+ stone=Math.max(0,stone-amount);wall=Math.ceil(100*stone/maxWall)
+ shakes=amount>=10?7:4;burst(57,y-20,red,14)
+ if(!headless)sound(80,.24)
+}
+function over(win){
+ phase=win?'victory':'lost';ttl=0;cursor=null
+ if(!headless){if(win)horn();else sound(86,.6)}
+}
+function fireDefenses(foes){
+ if(powerTowers&&age>=nextBolt){
+  nextBolt=age+2.8
+  for(let y of [182,340,509]){
+   let nearest=640*640,target
+   for(const v of foes){
+    const r=(v.x-52)**2+(v.y-y)**2
+    if(r<nearest){nearest=r;target=v}
+   }
+   if(target)shots.push({x:52,y,v:target,damage:12*powerTowers,t:0,dur:.27+target.x/800})
+  }
+ }
+ if(engines&&age>=nextRock){
+  nextRock=age+6.5
+  for(let j=0;j<engines;j++){
+   const v=foes[Math.floor(roll(foes.length))]
+   shots.push({x:62,y:j?545:240,v,rock:true,damage:20,t:0,dur:1.1})
+  }
+ }
+}
+function giantMove(u,v,dist,friends,hits,dt){
+ u.boulder-=dt
+ if(u.windup>0){
+  u.windup=Math.max(0,u.windup-dt)
+  if(u.windup===0){
+   u.swing=.31;u.cd=1.8;shakes=5
+   if(u.throwing){
+    u.boulder=10
+    shots.push({x:u.x,y:u.y-60,rock:true,wallHit:true,v:{x:48,y:u.y},damage:15+siege*2,t:0,dur:1.25})
+   }else{
+    for(let a of friends)if((a.x-u.x)**2+(a.y-u.y)**2<=86*86)hits.push([a,31,20])
+    burst(u.x-15,u.y,gold,18)
+    if(!headless)sound(104,.35)
+   }
+  }
+  return
+ }
+ if(u.boulder<=0||dist<=57&&u.cd<=0){
+  u.windup=.84;u.throwing=u.boulder<=0
+  return
+ }
+ if(u.x<103&&dist>57){
+  if(u.cd<=0){hitWall(22,u.y);u.cd=2;u.swing=.31}
+ }else if(dist>57){
+  u.mx=-32.4*dt
+  u.my=v?clamp((v.y-u.y)*.9,-16.5,16.5)*dt:0
+  u.walking=true
+ }
+}
+function step(dt=1/30){
+ if(phase!=='fight')return
+ age+=dt
+ for(let i=0;i<party;i++)stock[i]=Math.min(3,stock[i]+dt/reserveSeconds)
+ charge=stock[0]
+ if(waves<7&&(age>=lastWave+7||!army.some(u=>u.d<0))){
+  lastWave=age
+  const y=waves%2?lo+53:hi-53
+  const attackers=group(-1,[2,0,1,0,2,1,0][waves],y,1140)
+  if(waves===0||waves===4)for(let j=0;j<3;j++)attackers[j].raider=true
+  if(waves%2===0||siege>1&&waves===3)group(-1,0,lo+hi-y,1120)
+  if(siege===3&&waves===5)group(-1,1,410,1120)
+  if(party>=2&&waves%2===1)group(-1,0,400,1160)
+  if(party>=3&&waves%2===0)group(-1,1,400,1160)
+  if(party>=4&&waves%2===1)group(-1,2,lo+hi-y,1120)
+  if(waves===6)announce('Their last reserves!',1.7)
+  waves++
+ }
+ const friends=army.filter(u=>u.d===1),foes=army.filter(u=>u.d<0)
+ if(!foes.length)return over(true)
+ fireDefenses(foes)
+ let hits=[]
+ for(let u of army){
+  u.cd-=dt;u.swing=Math.max(0,u.swing-dt);u.hit=Math.max(0,u.hit-dt);u.boost=Math.max(0,u.boost-dt)
+  u.walking=false;u.mx=0;u.my=0
+  let near=Infinity,v
+  for(let e of (u.d===1?foes:friends)){
+   let dx=e.x-u.x,dy=e.y-u.y,score=dx*dx+dy*dy*(age<4?4:1.45)
+   if(e===u.target)score*=.86
+   if(score<near){near=score;v=e}
+  }
+  u.target=v
+  const dx=v?v.x-u.x:-1,dy=v?v.y-u.y:0,dist=v?(Math.sqrt(dx*dx+dy*dy)||1):Infinity
+  if(u.giant){giantMove(u,v,dist,friends,hits,dt);continue}
+  const bow=u.k===1,reach=bow?244:(u.k===2?34:27)+(v?.giant?17:0),speed=[45,39,94][u.k]*(age<4?1.64:1)
+  u.face=Math.sign(dx)||u.d
+  let vx=0,vy=0
+  if(u.d<0&&(!v||dist>reach&&(u.x<146||u.raider))){
+   u.face=-1
+   if(u.x>73)vx=-speed
+   else if(u.cd<=0){hitWall(6,u.y);u.cd=1.6;u.swing=.31}
+  }else if(dist>reach){
+   vx=speed*dx/dist;vy=speed*dy/dist*.85
+  }else{
+   if(bow&&dist<112&&(u.d>0?friends:foes).some(a=>a.k!==1&&(a.x-u.x)*u.d>0&&Math.abs(a.y-u.y)<65))vx=-u.d*26
+   if(u.cd<=0){
+    const damage=[14,15,18][u.k]*(.83+roll(.34))*(u.boost>0?1.45:1)
+    u.swing=.31;u.cd=(bow?1.8:1.02)+roll(.25)
+    if(bow)shots.push({x:u.x,y:u.y-18,v,damage:damage*(v.k===0&&!v.giant?.7:1)*(u.d>0?1+.22*watchBows:1),t:0,dur:.23+dist/600})
+    else{
+     if(!first){first=true;shakes=6;if(!headless)clank()}
+     hits.push([v,damage*(u.ride?3.7:1),u.ride?12:0]);u.ride=false
+    }
+   }
+  }
+  u.walking=!!(vx||vy);u.mx=vx*dt;u.my=vy*dt
+ }
+ for(const u of army){u.x+=u.mx;u.y+=u.my}
+ // Solid bodies and lateral pressure turn a blocked advance into a flank.
+ for(let i=0;i<army.length;i++){
+  const a=army[i]
+  for(let j=i+1;j<army.length;j++){
+   const b=army[j],dx=b.x-a.x
+   if(Math.abs(dx)>55)continue
+   const dy=(b.y-a.y)*1.25
+   if(Math.abs(dy)>55)continue
+   const min=18+(a.giant||b.giant?17:0)+(a.k===2?5:0)+(b.k===2?5:0)+(a.d!==b.d?4:0)
+   const r2=dx*dx+dy*dy
+   if(r2>=min*min)continue
+   const r=Math.sqrt(r2)||.01,f=(min-r)/r*.45
+   a.x-=dx*f;b.x+=dx*f;a.y-=dy*f*.84;b.y+=dy*f*.84
+  }
+  a.x=clamp(a.x,65,1166);a.y=clamp(a.y,lo,hi)
+ }
+ shots=shots.filter(s=>{
+  s.t+=dt
+  if(s.t<s.dur)return true
+  if(s.wallHit)hitWall(s.damage,s.v.y)
+  else if(s.rock){
+   for(let e of foes)if((e.x-s.v.x)**2+(e.y-s.v.y)**2<56**2)hits.push([e,s.damage])
+   burst(s.v.x,s.v.y,gold,12)
+  }else hits.push([s.v,s.damage])
+  return false
+ })
+ for(let h of hits)strike(...h)
+ army=army.filter(u=>u.h>0)
+ if(wall<=0)over(false)
+ else if(waves===7&&!army.some(u=>u.d<0))over(true)
+}
+
+// Compile this fixed source once under Node. Every room gets an isolated closure,
+// with exactly the same lexical bindings and update functions as the canvas.
+if(typeof module!=='undefined'&&module.exports){
+ const source=require('node:fs').readFileSync(__filename,'utf8').split('// Compile this fixed source')[0]
+ module.exports=require('node:vm').compileFunction(source+`
+ start()
+ return {start,begin,order,canUndo,reserves,step,
+ get army(){return army},get shots(){return shots},get phase(){return phase},
+ get age(){return age},get kills(){return kills},get wall(){return wall}}
+ `,['config'])
+}

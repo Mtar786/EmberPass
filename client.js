@@ -488,8 +488,8 @@ function standOnline(){
  if(net)createCoop()
 }
 function onlineMenu(invite=''){
- if(net||!hosted)return
- kingdomOpen=false
+ if(net||!hosted||defenseFrame)return
+ desk=null;kingdomOpen=false
  if(typeof pagesMode!=='undefined'&&pagesMode){location.assign('https://ember-pass.onrender.com/#online');return}
  net={home:stage,story:chapter,saved:save,mode:'menu',coop:false,campaign:false,best:onlineBest(),pick:save.house,code:'',index:0,phase:'',round:0,
  slots:[],info:'',wait:false,quit:false,latency:0,invite,wire:null,attempts:0,typing:false,lastFrame:0}
@@ -501,7 +501,108 @@ function onlineMenu(invite=''){
   else connect('join',invite)
  }
 }
+let defenseFrame=null,desk=null
+const works=[
+ ['Ramparts','+30 wall health'],
+ ['Watchtowers','Fire at invaders'],
+ ['Wall archers','+22% bow damage'],
+ ['Catapults','Blast enemy groups']
+]
+function defenseCity(){
+ return save.won.includes(stage)?stage:save.won.find(invasion)??save.won[0]??0
+}
+function defenseSetup(i){
+ return {stage:i,level:1+Math.floor(i/2),up:save.forts.slice()}
+}
+function secureCity(i){
+ if(!invasion(i))return false
+ save.held|=1<<i;save.coins+=2
+ save.renown[save.house]=Math.min(4,save.renown[save.house]+1)
+ persist();return true
+}
+function openDesk(){kingdomOpen=false;desk=defenseCity()}
+function launchSelected(){if(save.won.includes(stage))openDesk();else enter()}
+function buildWorks(j){
+ let n=save.forts[j]
+ if(n>=2||n+1>save.coins)return
+ save.coins-=n+1;save.forts[j]++;persist();cue('step',.5,430)
+}
+function hostCity(i=defenseCity()){
+ desk=null
+ if(!net)onlineMenu()
+ if(net)connect('create','',true,false,defenseSetup(i))
+}
+function startField(config,n=null){
+ const f=defenseFrame=document.createElement('iframe')
+ f.title='The Great Clash · '+lands[config.stage][0]
+ f.style.cssText='position:fixed;inset:0;width:100%;height:100%;border:0;z-index:1000;background:#121322'
+ f.bridge={config,name:lands[config.stage][0],muted,playerIndex:n?.index||0,online:!!n,
+  wait:n?.wait,count:n?.phase==='count'?n.count:0,
+  send:(k,x,y)=>{if(net===n&&n?.phase==='play'&&!n.wait)netSend('siege',{k,x,y,round:n.round})},
+  done:()=>!n&&secureCity(config.stage),exit:()=>n?leaveRoom():closeField()}
+ f.srcdoc=clashTemplate.replace('@@unit@@',()=>soldier.toString())
+ document.body.appendChild(f)
+}
+function closeField(){
+ if(!defenseFrame)return
+ defenseFrame.remove();defenseFrame=null;buttons=[];window.focus()
+}
+function deskKey(k){
+ if(k==='Escape'||k==='KeyG')desk=null
+ else if(k==='Enter'||k==='Space')startField({...defenseSetup(desk),seed:Math.floor(Math.random()*2147483647),players:1})
+ else if(k==='KeyV'&&hosted)hostCity(desk)
+ else if(k==='KeyR'&&save.won.includes(desk)){stage=desk;desk=null;enter()}
+ else if(/^Digit[1234]$/.test(k))buildWorks(+k[5]-1)
+}
+function cityDesk(){
+ const i=desk,owned=save.won.includes(i),risk=invasion(i),name=lands[i][0]
+ if(passArt?.naturalWidth)g.drawImage(passArt,0,0,1000,640)
+ box(0,0,1000,640,gradient(0,640,'#15152bdc','#241d3380','#101125ff'))
+ label('T H E   G R E A T   C L A S H     /     S I E G E   '+['I','II','III'][Math.floor(i/2)],500,54,16,gold)
+ label('Hold '+name,500,114,50,paper,'center','Georgia')
+ label(risk?'The Ash Legion is marching. Hold the walls for 2 crowns.':owned?'City secured   •   Practice the defense':'Practice siege   •   Take Ember Pass on the map to earn rewards',500,154,19,white)
+ for(let j=0;j<9;j++){
+  const d=j<5?1:-1
+  soldier(184+j*78+(d<0?22:0),259,d,j===0||j===8?1:0,Math.sin(clock*5+j),0,false,save.house)
+ }
+ plaque(41,276,918,193,gold,gradient(276,469,'#34293cee','#17182bee','#101326'))
+ label('FORTIFY ALL KEEPS',65,309,16,gold,'left')
+ label('◆  '+save.coins+' crowns',932,309,17,gold,'right')
+ works.forEach(([title,desc],j)=>{
+  let x=57+j*223,h=save.forts[j],c=h===2?blue:h<save.coins?gold:'#bea9ad'
+  action(x,326,215,126,'',()=>buildWorks(j),h<save.coins&&h<2,c)
+  label(title,x+107,358,21,paper,'center','Georgia')
+  label(desc,x+107,385,15,white)
+  label(h===2?'Fully built':'['+(j+1)+']  Lv '+(h+1)+'   •   '+(h+1)+' ◆',x+107,427,16,c)
+ })
+ action(141,489,hosted?352:718,62,'Defend solo   [Enter]',()=>deskKey('Enter'),true,gold,21)
+ if(hosted)action(507,489,352,62,'Invite allies   [V]',()=>hostCity(i),true,blue,21)
+ btn(55,576,166,41,'Map    [Esc]',()=>desk=null)
+ if(owned)btn(718,576,225,41,'Replay conquest   [R]',()=>deskKey('KeyR'))
+ label(padMode?'D-pad to aim   •   A deploy   •   X charge':'The city stays yours if you fall.',482,602,15,white)
+}
+function defenseLobby(n){
+ const d=n.defense,over=n.phase==='over',s=n.slots[n.index]
+ label( over?n.winner===0?'City secured':'Defense ended':'Hold '+lands[d.stage][0],500,103,43,paper,'center','Georgia')
+ label(over?(n.reason||'')+'   •   '+d.kills+' defeated   •   Wall '+d.wall+'%'+(n.prize?'   •   +2 crowns':''):'Share this code   •   Everyone gets three squads to place before the horn.',500,147,17,white)
+ label(n.code,500,220,50,gold)
+ n.slots.forEach((p,j)=>{
+  const x=63+222*j,c=['#86ffe1','#80caff','#f8afff','#ffc08c'][j]
+  plaque(x,254,207,126,c,'#171729ef')
+  label('P'+(j+1)+(j===n.index?'   •   YOU':''),x+103,304,24,c)
+  label(!p.online?'Offline':p.ready?'Ready':'Waiting',x+103,349,19,white)
+ })
+ label(works.map(([t],i)=>t+' '+d.up[i]).join('    /    '),500,420,17,gold)
+ label(n.closed?n.info:n.wait?'Reconnecting…':n.phase==='count'?'Prepare for battle':n.slots.length<2?'Waiting for friends   •   2–4 players':'Ready together   •   First defense rewards go to the host.',500,465,18,white)
+ btn(41,533,170,48,'Leave   [Esc]',leaveRoom)
+ if(!n.closed){
+  action(319,518,362,69,s?.ready?'Cancel ready':over?'Try again   [Enter]':'Ready   [Enter]',readyNet,true,gold,21)
+  if(!over)btn(745,533,216,48,n.copied>clock?'Invite copied':'Copy invite   [C]',inviteFriend)
+ }
+}
+
 function disconnect(n){
+ closeField()
  clearTimeout(n.reconnect);clearInterval(n.pinger)
  if(n.wire){if(n.wire.readyState===1)n.wire.send('{"op":"leave"}');n.wire.onclose=null;n.wire.close();n.wire=null}
  try{sessionStorage.removeItem('emberSeat');history.replaceState(null,'',location.pathname)}catch{}
@@ -515,7 +616,7 @@ function netSend(op,data={}){
  const w=net?.wire
  if(w?.readyState===1)w.send(JSON.stringify({op,...data}))
 }
-function connect(op,code='',coop=false,campaign=false){
+function connect(op,code='',coop=false,campaign=false,defense){
  const n=net
  if(n.busy||n.mode==='sync'&&op!=='resume')return
  n.busy=true;n.info='';n.typing=false
@@ -523,7 +624,7 @@ function connect(op,code='',coop=false,campaign=false){
  let timer=setTimeout(()=>{if(n.wire===ws&&n.busy)ws.close()},9000)
  ws.onopen=()=>{
   if(net!==n||n.wire!==ws)return
-  netSend(op,{code:code||n.code,coop,campaign,house:n.pick,key:op==='resume'?n.key:undefined})
+  netSend(op,{code:code||n.code,coop,campaign,defense,house:n.pick,key:op==='resume'?n.key:undefined})
  }
  ws.onmessage=e=>{
   if(net!==n||n.wire!==ws)return
@@ -546,10 +647,16 @@ function connect(op,code='',coop=false,campaign=false){
   }
   if(m.type==='seat'){
    clearTimeout(timer)
-   Object.assign(n,{index:m.index,code:m.code,key:m.key,mode:'sync',busy:false,attempts:0,closed:false,quit:false})
+   Object.assign(n,{host:m.host,defense:m.defense,index:m.index,code:m.code,key:m.key,mode:'sync',busy:false,attempts:0,closed:false,quit:false})
    try{history.replaceState(null,'','#room='+n.code);sessionStorage.setItem('emberSeat',JSON.stringify({code:n.code,key:n.key}))}catch{}
    const ping=()=>{n.ping=performance.now();if(n.ping-n.heard>10500){ws.close();return}netSend('ping')}
    clearInterval(n.pinger);n.pinger=setInterval(ping,3000);ping()
+  }
+  if(m.type==='siege'){
+   if(!n.defense||m.round!==n.round||!['count','play'].includes(n.phase))return
+   if(!defenseFrame)startField(m.config,n)
+   let b=defenseFrame.bridge;b.latest=m;b.receive?.(m)
+   return
   }
   if(m.type==='room'){
    n.mode='room';n.coop=!!m.coop
@@ -557,6 +664,16 @@ function connect(op,code='',coop=false,campaign=false){
    const was=n.phase
    n.phase=m.phase;n.slots=m.players;n.pick=n.slots[n.index].house;n.count=m.countdown;n.winner=m.winner;n.reason=m.reason
    n.wait=n.slots.some(s=>!s.online)
+   n.defense=m.defense
+   if(n.defense){
+    n.round=m.round
+    if(defenseFrame)Object.assign(defenseFrame.bridge,{wait:n.wait,count:n.phase==='count'?n.count:0})
+    if(m.phase==='over'){
+     closeField();n.overAt=clock
+     if(was!=='over')n.prize=n.host&&m.winner===0&&secureCity(n.defense.stage)
+    }
+    return
+   }
    if(n.round!==m.round&&m.round){
     n.round=m.round;n.stats=null;n.survival=null;n.mark=null;n.marks=[];n.nextMark=0;stage=n.coop?0:roomArena(n.code,n.round);stand=null;save={...n.saved,house:n.pick,level:[0,0,0]}
     reset();units=[];shots=[];wave=Infinity;state='play';n.lastFrame=0;n.quit=false;n.help=false
@@ -572,6 +689,7 @@ function connect(op,code='',coop=false,campaign=false){
   clearInterval(n.pinger)
   n.busy=false
   if(n.key&&e.code!==4000&&n.attempts++<12){
+   if(defenseFrame)defenseFrame.bridge.wait=true
    n.wait=true;n.busy=true;n.reconnect=setTimeout(()=>{if(net===n){n.busy=false;connect('resume')}},1000)
   }else{
    disconnect(n);Object.assign(n,{info:e.code===4000?'Seat opened in another tab.':'Cannot reach the match server. Try again.',mode:'menu',phase:'',round:0,key:null,wait:false,code:'',quit:false})
@@ -820,6 +938,7 @@ function netKey(k){
  if(n.busy||n.wait||n.closed)return true
  if(n.mode==='sync')return true
  if(n.mode==='menu'){
+  if(k==='KeyG')hostCity()
   if(k==='KeyJ'||k==='KeyX')typeRoom()
   if(k==='KeyK'||padMode&&k==='Digit2')createConquest()
   if(k==='KeyS'||padMode&&k==='KeyR')createCoop()
@@ -828,7 +947,7 @@ function netKey(k){
  }
  if(n.phase==='lobby'||n.phase==='over'){
   if(k==='KeyC'&&!n.closed&&n.phase==='lobby')inviteFriend()
-  if(k==='ArrowLeft'||k==='ArrowRight')chooseNet((n.pick+(k==='ArrowLeft'?2:1))%3)
+  if(!n.defense&&(k==='ArrowLeft'||k==='ArrowRight'))chooseNet((n.pick+(k==='ArrowLeft'?2:1))%3)
   if(k==='Enter'||k==='Space'&&(n.phase!=='over'||clock-n.overAt>.5))readyNet()
   return true
  }
@@ -844,6 +963,7 @@ function onlineScene(){
  if(passArt?.naturalWidth)g.drawImage(passArt,0,0,1000,640)
  box(0,0,1000,640,gradient(0,640,'#101127f5','#241d33b8','#101125ff'))
  label('E M B E R   P A S S     /     O N L I N E',500,39,14,gold)
+ if(!menu&&n.defense)return defenseLobby(n)
  if(menu){
   label('Play online',500,87,43,paper,'center','Georgia')
   label('Create a private room and share the code or invite link with friends.',500,119,17,white)
@@ -902,6 +1022,7 @@ function onlineScene(){
   label(connecting?'Connecting…':n.info||'Have a code? Join your friends below.',500,521,17,n.info?gold:white)
   if(connecting)buttons=[]
   else action(329,546,342,55,'Join by code    [J]',typeRoom,true,blue,20)
+  if(!connecting)action(709,546,260,55,'City defense   [G]',()=>hostCity(),true,gold,19)
   btn(41,551,157,45,'Back   [Esc]',leaveRoom)
   return
  }
@@ -2104,6 +2225,9 @@ function initRealm(){
  save.watch=bounded(save.watch,save.won.length-save.haven)
  save.renown=[0,1,2].map(i=>bounded(save.renown?.[i],4))
  save.defended=bounded(save.defended,3)
+ save.held=bounded(save.held,63)
+ save.forts=[0,1,2,3].map(j=>bounded(save.forts?.[j],2))
+ save.won.slice(0,2).forEach((i,j)=>{if(save.defended&(1<<j))save.held|=1<<i})
 }
 initRealm()
 function visitRealm(){
@@ -2120,15 +2244,11 @@ function heroEffect(i=save.house){
  const rank=heroLevel(i)
  return [ 'Freeze '+(1.5+.5*rank)+'s', 'Burn for '+(24+10*rank), 'Heal '+(32+12*rank) ][i]
 }
-function invasion(i){
- if(save.won.length>=2&&save.won[0]===i&&!(save.defended&1))return 1
- if(save.won.length>=4&&save.won[1]===i&&!(save.defended&2))return 2
- return 0
-}
+function invasion(i){return save.won.includes(i)&&!(save.held&(1<<i))}
 const foeNames=['','Veil Knight','Hollow King']
 let mission=null
 function newMission(){
- const defense=invasion(stage)
+ const defense=invasion(stage)?[1,2][save.won.indexOf(stage)]||0:0
  // A hidden boss leads each counterattack. Bonus encounters never block conquest.
  mission={defense,used:false,prize:0,ranked:false,arrival:-10,star:-1,claimed:false}
  if(defense){
@@ -2704,15 +2824,10 @@ function finish(){
  if(!wonBattle)return
  cue('roar',.35)
  save.best??={};save.stars??={}
- const defense=mission?.defense||0
- if(!save.won.includes(stage)||defense&&!(save.defended&defense)){
+ if(!save.won.includes(stage)){
   const rank=heroLevel()
   save.renown[save.house]=Math.min(4,save.renown[save.house]+1)
   mission.ranked=rank!==heroLevel()
-  if(defense){
-   save.defended|=defense
-   save.coins+=2;mission.prize=2
-  }
  }
  let seconds=Math.ceil(time-1e-8)
  bestNew=!!save.best[stage]&&seconds<save.best[stage]
@@ -3125,6 +3240,11 @@ label(campaignGoal(),655,67,14,gold,'right')
 lands.forEach(([name,x,y],i)=>{
 fort(x,y,i)
 if(invasion(i)){
+ const d=x>450?-1:1
+ for(let j=0;j<3;j++){
+  let t=(clock*.18+j/3)%1,X=x+d*(47+52*t),Y=y-13-24*t
+  g.save();g.translate(X,Y);g.scale(.34*d,.34);soldier(0,0,-1,0,Math.sin(clock*9+j));g.restore()
+ }
  disk(x+27,y-27,15,ink);disk(x+27,y-27,12+Math.sin(clock*4),'#ba3444')
  label('!',x+27,y-21,17,paper)
 }
@@ -3175,10 +3295,10 @@ if(save.won.includes(stage))rank(207,585,medals(stage),10,24)
 else if(open(stage))label('Wave   •   '+(stage===5?'Ash Warden':stage===4?'Ice Warden':raids[stage][0]),390,589,14,red,'right')
 const loot=types.filter(t=>t[7]===save.won.length+1).map(t=>t[0])
 label(!open(stage)?lockedReason(stage):invasion(stage)?'Counterattack   •   +2 crowns if defended':save.won.includes(stage)?'Captured  •  '+(save.best?.[stage]?'Best time '+formatTime(save.best[stage]):'Replay for practice'):'First win   •   3 crowns'+(loot.length?' + '+loot.join(' & '):''),19,619,15,white,'left')
-action(420,573,245,51,open(stage)?invasion(stage)?'Defend   [Enter]':(save.won.includes(stage)?'Replay   [Enter]':'Attack   [Enter]'):'Locked',()=>{if(open(stage))enter()},open(stage),gold,17)
+action(420,573,245,51,open(stage)?invasion(stage)?'Defend   [Enter]':(save.won.includes(stage)?'Keep   [Enter]':'Attack   [Enter]'):'Locked',()=>{if(open(stage))launchSelected()},open(stage),gold,17)
 const unspent=kingdomRemaining()
 action(25,501,165,45,'Kingdom '+(unspent?'+'+unspent+'  ':' ')+(padMode?'[L3]':'[B]'),visitRealm,!!unspent,gold,15)
-action(197,501,121,45,padMode?'Story [Start]':'Story [D]',()=>opening(),false,gold,14)
+action(197,501,121,45,padMode?'Defend [Y]':'Defend [G]',openDesk,save.won.some(invasion),gold,14)
 btn(325,497,163,52,'',tryStand,true)
 label(padMode?'Last Stand [LB]':'Last Stand [S]',406,518,15,gold)
 label((record?'Best '+record:'Survival')+' • Co-op [C]',406,538,13,white)
@@ -3237,7 +3357,9 @@ let lastStatus=''
 function describe(){
  if(!statusNode)return
  let report
- if(net?.closed)report=net.info+' Escape to leave.'
+ if(desk!==null)report='Defend '+lands[desk][0]+'. Enter solo. V to invite. 1 to 4 to fortify. Escape for map.'
+ else if(net?.defense)report='City defense. Room '+net.code+' '+net.phase+'. Enter to ready. Escape to leave.'
+ else if(net?.closed)report=net.info+' Escape to leave.'
  else if(net&&net.phase!=='play')report=net.mode==='menu'?(net.busy?'Connecting to room.':(net.info||'Online.')+' Enter creates a duel. K creates a co-op campaign. S creates co-op Last Stand. J joins by code.'):((net.campaign?(net.phase==='over'?(net.winner===0?'All six keeps captured. ':'Campaign ended. '):'Co-op Six Keeps. '):net.coop?'Co-op Last Stand. ':'')+'Room '+net.code+' '+net.phase+'. '+houses[net.pick][0]+'. '+(net.wait?'Reconnecting':net.phase==='count'?net.count:net.slots[net.index]?.ready?'Ready. Waiting for the other players.':'Press Enter to ready.'))
  else if(net?.survival?.gifts)report=(net.campaign?lands[stage][0]+' taken. Vote for ':'Wave '+stand.n+' cleared. Vote for ')+gifts[stand.gifts[net.selection]][0]+'. Left or right to choose, Space to vote.'
  else if(chapter)report=chapterText()
@@ -3261,7 +3383,7 @@ function describe(){
 }
 function draw(){
 describe()
-buttons=[];if(net&&!['play','count'].includes(net.phase)){onlineScene();return}if(chapter){storyScene();return}if(guide){showGuide();return}
+buttons=[];if(desk!==null)return cityDesk();if(net&&(net.defense||!['play','count'].includes(net.phase))){onlineScene();return}if(chapter){storyScene();return}if(guide){showGuide();return}
 if(map&&kingdomOpen){kingdomScene();return}
 if(map){world();if(confirmReset)return}
 if(!cinema&&(map||state!='paused'&&state!='end')){
@@ -3312,7 +3434,8 @@ canvas.onclick=e=>{
  if(!chapter&&!map&&!guide&&y>=234&&y<514){deploy(Math.floor((y-234)/70));draw()}
 }
 function key(k,padInput=false){
- if(document.hidden||net?.typing)return
+ if(document.hidden||net?.typing||defenseFrame)return
+ if(desk!==null){deskKey(k);return}
  startAudio()
  if(stand&&!net&&!guide&&!chapter&&!map){
   if(k==='KeyV'&&!stand.partner){standOnline();return}
@@ -3332,6 +3455,7 @@ function key(k,padInput=false){
  let h=+(k==='ArrowRight')-(k==='ArrowLeft'),v=+(k==='ArrowDown')-(k==='ArrowUp')
  if(map){
   if(confirmReset){if(k==='Escape'||k==='Enter'||k==='Space')confirmReset=false;return}
+  if(k==='KeyG'||padInput&&k==='Digit2'){openDesk();return}
   if(k==='KeyD'||k==='KeyP'&&padInput){opening();return}
   if(k==='KeyB'){visitRealm();return}
   if(k==='KeyA'){opening('army');return}
@@ -3341,7 +3465,7 @@ function key(k,padInput=false){
   if(k==='KeyX'&&padInput)buy(0)
   if(h)stage=(stage+h+6)%6
   if(v){save.house=(save.house+v+3)%3;persist()}
-  if((k==='Enter'||k==='Space')&&open(stage))enter()
+  if((k==='Enter'||k==='Space')&&open(stage))launchSelected()
   return
  }
  if(state==='draft'){standKeys(k,h);return}
@@ -3387,7 +3511,9 @@ function pad(){
   let pressed=p.buttons[i]?.pressed
   if(pressed&&!previous[i]&&!changed){
    let wasChapter=chapter?.page,wasMap=map,wasGuide=guide,wasState=state,wasCinema=cinema
-   key(!map&&i===3?'KeyQ':!map&&i===5?(state==='paused'||state==='end'?'KeyT':'KeyE'):k,true)
+   if(defenseFrame)defenseFrame.bridge.pad?.(i===0?'Enter':i===2?'Space':i===4?'KeyZ':k)
+   else if(desk!==null&&[2,4].includes(i))deskKey(i===2?'Digit1':'Digit4')
+   else key(!map&&i===3?'KeyQ':!map&&i===5?(state==='paused'||state==='end'?'KeyT':'KeyE'):k,true)
    changed=wasChapter!==chapter?.page||wasMap!==map||wasGuide!==guide||wasState!==state||!!wasCinema!==!!cinema
   }
   previous[i]=pressed
@@ -3433,6 +3559,7 @@ for(let d of [-1,1]){g.save();g.translate(500+d*388,370);g.scale(-d*2.4,2.4);sol
 document.onvisibilitychange=()=>{if(document.hidden&&chapter?.page==='duel')chapter.paused=true;if(!net&&document.hidden&&!map&&state=='play')pause();mixAudio();last=0}
 
 if(!save.opening&&!damagedSave)opening()
+if(hosted&&location.hash==='#defend'){chapter=null;openDesk()}
 if(hosted&&typeof pagesMode==='undefined'&&location.hash==='#online')onlineMenu()
 if(hosted&&/^#room=[a-z2-9]{6}$/i.test(location.hash))onlineMenu(location.hash.slice(6).toUpperCase())
 // A pasted invite may update only the fragment of an already open title page.
@@ -3442,11 +3569,13 @@ if(hosted&&typeof window!=='undefined'&&typeof pagesMode==='undefined')window.ad
   if(net.code){history.replaceState(null,'',location.pathname+'#room='+net.code);return}
   if(code&&net.mode==='menu'&&!net.typing&&!net.busy)connect('join',code)
  }else if(map&&!guide&&!confirmReset&&(!chapter||chapter.page==='story')){
-  if(code)onlineMenu(code)
+  if(defenseFrame)return
+  if(location.hash==='#defend'){chapter=null;openDesk()}
+  else if(code)onlineMenu(code)
   else if(location.hash==='#online')onlineMenu()
  }
 })
-let last=0,lastPaint=-100;function frame(now){let dt=Math.min(.1,(now-last)/1000);last=now;mixAudio();clock+=dt;elapsed+=dt;if(!document.hidden)cinema=Math.max(0,cinema-dt);if(!document.hidden){try{pad()}catch{}}
+let last=0,lastPaint=-100;function frame(now){let dt=Math.min(.1,(now-last)/1000);last=now;mixAudio();clock+=dt;elapsed+=dt;if(defenseFrame){if(!document.hidden)try{pad()}catch{}requestAnimationFrame(frame);return}if(!document.hidden)cinema=Math.max(0,cinema-dt);if(!document.hidden){try{pad()}catch{}}
 if(chapter&&!document.hidden)duelTick(dt)
 if(net)paintMotion(dt)
 if(!net&&!chapter&&!map&&!document.hidden&&state=='play'){accum+=dt*(!stand&&time>=100?1.35:1);while(accum>=1/60&&state=='play'){tick(1/60);accum-=1/60}}
