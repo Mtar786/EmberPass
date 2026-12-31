@@ -258,22 +258,15 @@ test('campaign paths, save compatibility, commander orders, siege, interrupts an
  assert.equal(JSON.parse(data.ember4).regalia,1)
 })
 
-test('bridge parry, buffered counters, limited supply bonus and campaign-only flare',()=>{
+test('campaign rewards, limited starting supply bonus and conquest flare',()=>{
  const {readFileSync}=require('node:fs'),{runInNewContext}=require('node:vm')
  const ctx=new Proxy({},{get:()=>()=>ctx}),canvas={getContext:()=>ctx}
  const browser={hosted:false,document:{querySelector:()=>canvas,createElement:()=>canvas},requestAnimationFrame(){},
   localStorage:{getItem:()=>null,setItem(){}},assert}
  runInNewContext(readFileSync(require.resolve('./client.js'),'utf8')+`
- key('Space');assert.equal(chapter.phase,'clash')
- for(let j=0;j<100;j++)duelTick(.05)
- assert.equal(chapter.phase,'open')
- key('Space')
- for(let j=0;j<300&&chapter.page==='duel';j++){
-  duelTick(.05)
-  if(chapter.phase==='windup'){key('KeyX');key('Space')}
- }
- assert.equal(chapter.page,'won');duelTick(.45)
- key('Enter');key('Enter')
+ draw();assert.equal(chapter.page,'story')
+ assert(winRoad(0));assert(!winRoad(0));assert.deepEqual([...save.road],[-1]);draw()
+ key('KeyC');key('Enter')
  assert(!chapter&&!map&&state==='ready')
  assert.equal(mana,8)
  const enemy=units.find(u=>u.l===1&&u.d<0&&u.k===0)

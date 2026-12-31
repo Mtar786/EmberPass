@@ -1,14 +1,14 @@
 # Ember Pass
 
-**[Play Ember Pass](https://ember-pass.onrender.com/)** · [Online co-op and 1v1](https://ember-pass.onrender.com/#online)
+**[Play The Beacon Road](https://ember-pass.onrender.com/#campaign)** · [Online co-op](https://ember-pass.onrender.com/#online)
 
-Win a duel on the bridge, command an army across four lanes and take six keeps. Defend the gate in Last Stand solo, on one keyboard or with up to three friends online. You can also fight a private 1v1 duel.
+Press Enter to start a six-chapter solo campaign. Place up to three squads, charge and reinforce the line. Break through every 32 kills for an extra order. Enemy reinforcements arrive faster when their front collapses. The last few enemies flee when heavily outnumbered and their giant has fallen.
 
-The updated campaign map shows your next objective, captures, stars and upgrades. Online 1v1 matches cycle through six battlefields, from the snow at Icewatch to the firelit Ash Citadel. Scenery changes between rounds without changing troop abilities or the layout of the four lanes.
+After each of the first five victories, pick a reward with the arrows and Enter or tap a card. Your progress, including any unclaimed reward, stays saved in this browser. You can replay after the ending. This story has its own progress, separate from the original four-lane Conquest map (C), Last Stand (S) and online co-op (V).
 
 ## Kingdom and heroes
 
-On the campaign map, press **B** for your kingdom. Each first capture adds a building and one permanent choice. Haven adds 0.25 starting supply, Watch adds 5 starting power up to the 100 cap. You can decide later. After six choices, a Watch majority gives one ending and Haven or a tie gives the other. Use D inside the completed kingdom to revisit your ending. Older saves receive one choice per captured keep.
+On the Conquest map, press **B** for your kingdom. Each first capture adds a building and one permanent choice. Haven adds 0.25 starting supply, Watch adds 5 starting power up to the 100 cap. You can decide later. After six choices, a Watch majority gives one ending and Haven or a tie gives the other. Use D inside the completed kingdom to revisit your ending. Older saves receive one choice per captured keep.
 
 Press **A** on the map to choose your hero and army. Once per solo campaign battle, press **B** or click the hero card to send a champion down your selected lane for free. Eira freezes enemies, Soren scorches enemies and Nia restores allied health. The selected hero levels up at one and four first-time captures or successful counterattack defenses.
 
@@ -28,9 +28,7 @@ For **2–4 players**, choose **Invite allies**, copy the invite, and have every
 
 Open Online play and press **K** or choose **Create campaign**. Share your code or invite link with one to three friends. Wait until everyone joins before you all ready up. Clear each garrison and breach its right gate while protecting your shared left gate. Rams deal two points of gate damage. Vote on a team upgrade between keeps. Capture all six in a single session to win. Your browser remembers your best run separately from Last Stand. Solo kingdom choices, hero abilities and upgrades stay in solo play.
 
-## The Last Spark
-
-Press Space to parry the first swing, then Space to counter. After that, block with X or Down and strike with Space. Win the duel for one extra starting supply until your first capture. Press D on the map to replay the opening. Escape skips the duel.
+## Conquest tactics
 
 Once per campaign battle, send a front-line troop and an Archer to the same lane. Both troops must still be alive. Mira’s flare hits every enemy currently in that lane for 55 damage, so save it for a crowded lane. Starting troops and reinforcements do not count. This ability stays out of Last Stand and online matches.
 
@@ -59,17 +57,7 @@ From the map, press **A** to choose an army, then **C** to change its appearance
 
 ## Local co-op
 
-Press **C** on the campaign map to play Last Stand together on one keyboard. Player one uses the normal controls and handles powers, upgrades and menus. Player two changes lane with **W/S**, picks a troop with **A/D** and deploys with **G**. Both players share supply. Player two can deploy immediately when the gate and supply allow. Only player one queues orders. Solo and co-op records are separate.
-
-## Private 1v1
-
-1. Open the running game in your browser and select **Online play** on the title screen or campaign map.
-2. Choose **Create 1v1 room**, then **Copy invite**. Send the link to one friend. They can also choose **Join by code** on the same game site and enter your six-character code.
-3. Pick your armies and press **Ready**. After a three-second countdown, both players command from the left. Your opponent appears in red.
-4. Deal six gate damage, or lead when the 100-second timer runs out. A tie goes to sudden death. After one minute of overtime, an unbroken tie ends in a draw.
-5. Choose **Rematch** to keep the series score. You can change armies between rounds.
-
-Each player starts with seven supply, six gate points and all troop types. Campaign purchases stay out of online battles. The Frost Guard gain health, the Sun Court gain damage and the Thorn Kin gain supply. Send a guard and an archer to the same lane in either order. The guard takes the lead while the archer fires over the formation.
+Press **C** on the Conquest map to play Last Stand together on one keyboard. Player one uses the normal controls and handles powers, upgrades and menus. Player two changes lane with **W/S**, picks a troop with **A/D** and deploys with **G**. Both players share supply. Player two can deploy immediately when the gate and supply allow. Only player one queues orders. Solo and co-op records are separate.
 
 ## Host this game
 
@@ -94,7 +82,7 @@ The server serves the game and handles WebSocket matches on the same port. Run a
 | Ping a lane in online co-op | G | Right stick |
 | Leave or concede | Esc | B |
 
-Clicking a card and then a lane also deploys a troop. Press V or click the right stick from the title or map for online play. Use Enter to create a duel, K for Six Keeps or S for Last Stand, J to join and C to copy a room link. Online battles continue while viewing the help panel. If a connection drops, the server holds the match for up to 20 seconds after detecting the disconnect. Refresh the same tab to recover your seat.
+Clicking a card and then a lane also deploys a troop. Press V or click the right stick from the title or map for online play. Use Enter to create a city defense room, K for Six Keeps or S for Last Stand, J to join and C to copy a room link. Online battles continue while viewing the help panel. If a connection drops, the server holds the match for up to 20 seconds after detecting the disconnect. Refresh the same tab to recover your seat.
 
 ## Optional GitHub Pages edition
 

@@ -3,9 +3,9 @@
 const W=1200,H=760,lo=244,hi=565,blue='#69deff',red='#ff7059',gold='#ffcf73',white='#fff5dc',ink='#141322',paper=white
 const houses=[['',blue]],net=null,save={house:0},regaliaId=()=>0
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x)),rand=(n=1)=>Math.random()*n
-let army,shots,particles,phase,siege,buff,age,clock=0,charge,choice,placements,focus,wall,kills,shakes,waves,notice,ttl,paused,cursor,first,fallen,victories
+let army,shots,particles,phase,siege,age,clock=0,choice,placements,focus,wall,kills,shakes,waves,notice,ttl,paused,cursor,first,fallen
 const names=['Shields','Archers','Cavalry','Rally'],ranks=[0,1,4]
-let size,reserveSeconds,seed,stock,party,pressure,maxWall,stone,powerTowers,watchBows,engines,nextBolt,nextRock,lastWave,serial
+let waveSide,waveLimit,bonusAt,breakthrough,size,reserveSeconds,seed,stock,party,pressure,maxWall,stone,powerTowers,watchBows,engines,nextBolt,nextRock,lastWave,serial
 const headless=typeof document==='undefined'
 function roll(limit=1){
  seed=(Math.imul(seed,1664525)+1013904223)>>>0
@@ -15,13 +15,17 @@ function start(){
  seed=config.seed>>>0
  party=config.players
  siege=config.level
- buff=[0,0,0];victories=0
+ waveSide=0;waveLimit=config.road?[3,4,5,5,6,7][config.stage]:7
+ bonusAt=party===1?32:44;breakthrough=0
  phase='deploy';waves=0;army=[];shots=[];particles=[];fallen=[];age=kills=ttl=shakes=lastWave=serial=0
  choice=0;placements=Array.from({length:party},()=>[]);focus=404;wall=100;paused=false;cursor=null;first=false
- stock=Array(party).fill(3);charge=3
+ stock=Array(party).fill(3)
  size=[[9,9,7],[6,6,5],[5,5,4],[5,5,4]][party-1]
- reserveSeconds=[siege===1?5.8:6.2,6.6,7.3,8.2][party-1]
+ if(config.extra===4)size[2]+=2
+ if(config.extra===5)size[0]+=3
+ reserveSeconds=[4.2,5.3,5.9,6.4][party-1]
  pressure=[1,1.09,1.15,1.24][party-1]
+ if(config.road)pressure*=[1,1.04,1,1.04,1,1.04][config.stage]
  const [walls,towers,bows,catapults]=config.up
  maxWall=stone=100+30*walls
  powerTowers=towers;watchBows=bows;engines=catapults
@@ -34,7 +38,10 @@ function start(){
   for(let i=0;i<6;i++)spawn(d,2,600-d*333,251+(i%3)*24+(i>2?252:0))
  }
  for(let i=0;i<2+siege;i++)group(-1,[0,1,0,2,0][i],290+i*55,1044+62*(i%2))
- const giant=spawn(-1,0,982,390)
+ makeGiant(982,390)
+}
+function makeGiant(x,y){
+ const giant=spawn(-1,0,x,y)
  giant.giant=true;giant.h=giant.max=Math.round((400+90*siege)*pressure)
  giant.windup=0;giant.boulder=5;giant.cd=0
 }
@@ -103,7 +110,11 @@ function strike(v,amount,thrust=0){
  v.h-=amount*(v.boost>0?.68:1);v.hit=.095
  if(thrust&&!v.giant){v.x=clamp(v.x-v.d*thrust,65,1166);shakes=Math.max(shakes,3)}
  if(v.h<=0){
-  if(v.d===-1)kills++
+  if(v.d===-1&&++kills%bonusAt===0){
+   for(let i=0;i<party;i++)stock[i]=Math.min(3,stock[i]+1)
+   breakthrough=age+1.8
+   if(!headless)sound(550,.21,.07,'triangle',830)
+  }
   if(!headless)fallen.push({...v,target:null,life:1.7})
   burst(v.x,v.y-11,v.d>0?blue:red,7)
   if(v.giant){announce('Siege giant down!',1.6);shakes=6;if(!headless)horn()}
@@ -172,18 +183,25 @@ function step(dt=1/30){
  if(phase!=='fight')return
  age+=dt
  for(let i=0;i<party;i++)stock[i]=Math.min(3,stock[i]+dt/reserveSeconds)
- charge=stock[0]
- if(waves<7&&(age>=lastWave+7||!army.some(u=>u.d<0))){
+ const remaining=army.reduce((n,u)=>n+(u.d<0),0)
+ // Press a winning line quickly. Let a player on the ropes regroup.
+ const delay=remaining<15?2.6:remaining<32?4:wall<55?6.4:5.3
+ if(waves<waveLimit&&(age>=lastWave+delay||remaining===0)){
   lastWave=age
-  const y=waves%2?lo+53:hi-53
-  const attackers=group(-1,[2,0,1,0,2,1,0][waves],y,1140)
+  const y=(waves+(config.stage===2?1:0))%2?lo+53:hi-53
+  const packs=[[2,0,1],[2,2,0,2],[1,0,1,2,1],[0,0,2,0,0],[1,2,0,1,2,0],[2,0,1,0,2,1,0]]
+  const k=config.road?packs[config.stage][waves]:[2,0,1,0,2,1,0][waves]
+  waveSide=y
+  const attackers=group(-1,k,y,1140)
   if(waves===0||waves===4)for(let j=0;j<3;j++)attackers[j].raider=true
   if(waves%2===0||siege>1&&waves===3)group(-1,0,lo+hi-y,1120)
   if(siege===3&&waves===5)group(-1,1,410,1120)
   if(party>=2&&waves%2===1)group(-1,0,400,1160)
   if(party>=3&&waves%2===0)group(-1,1,400,1160)
   if(party>=4&&waves%2===1)group(-1,2,lo+hi-y,1120)
-  if(waves===6)announce('Their last reserves!',1.7)
+  const giantWave=config.road&&config.stage>=4&&waves===waveLimit-2
+  if(giantWave)makeGiant(1120,402)
+  announce(giantWave?'A second giant!':waves===waveLimit-1?'Final wave!':(['Shields','Archers','Riders'][k]+'   •   '+(y<400?'Upper road':'Lower road')),1.45)
   waves++
  }
  const friends=army.filter(u=>u.d===1),foes=army.filter(u=>u.d<0)
@@ -202,7 +220,7 @@ function step(dt=1/30){
   u.target=v
   const dx=v?v.x-u.x:-1,dy=v?v.y-u.y:0,dist=v?(Math.sqrt(dx*dx+dy*dy)||1):Infinity
   if(u.giant){giantMove(u,v,dist,friends,hits,dt);continue}
-  const bow=u.k===1,reach=bow?244:(u.k===2?34:27)+(v?.giant?17:0),speed=[45,39,94][u.k]*(age<4?1.64:1)
+  const bow=u.k===1,reach=bow?244:(u.k===2?34:27)+(v?.giant?17:0),speed=[45,39,94][u.k]*(age<4?1.64:waves===waveLimit?1.38:1)
   u.face=Math.sign(dx)||u.d
   let vx=0,vy=0
   if(u.d<0&&(!v||dist>reach&&(u.x<146||u.raider))){
@@ -255,7 +273,10 @@ function step(dt=1/30){
  for(let h of hits)strike(...h)
  army=army.filter(u=>u.h>0)
  if(wall<=0)over(false)
- else if(waves===7&&!army.some(u=>u.d<0))over(true)
+ else if(waves===waveLimit){
+  const left=army.filter(u=>u.d<0)
+  if(!left.length||left.length<=4&&army.length>=left.length*5&&!left.some(u=>u.giant))over(true)
+ }
 }
 
 // Compile this fixed source once under Node. Every room gets an isolated closure,
