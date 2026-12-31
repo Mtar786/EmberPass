@@ -1,16 +1,18 @@
 # Ember Pass
 
-**[Play The Beacon Road](https://ember-pass.onrender.com/#campaign)** · [Online co-op](https://ember-pass.onrender.com/#online)
+**[Play The Stolen River](https://ember-pass.onrender.com/#campaign)** · [Online co-op](https://ember-pass.onrender.com/#online)
 
-Press Enter to start a six-chapter solo campaign. Place up to three squads, charge and reinforce the line. Break through every 32 kills for an extra order. Enemy reinforcements arrive faster when their front collapses. The last few enemies flee when heavily outnumbered and their giant has fallen.
+Your kingdom’s mills are silent. Defend the last grain carts, cross into Ash and take five forts while your sister Mira tries to reopen the dam.
 
-After each of the first five victories, pick a reward with the arrows and Enter or tap a card. Your progress, including any unclaimed reward, stays saved in this browser. You can replay after the ending. This story has its own progress, separate from the original four-lane Conquest map (C), Last Stand (S) and online co-op (V).
+Choose **Start campaign**. Escape skips the film. Select a squad, then tap the field. Enter deploys at the cursor, Space charges and Z undoes a placement. Use Rally on friendly troops to counter the Ash King’s strikes. Between battles, choose one of two upgrades to march to the next keep. Your browser saves chapters and rewards automatically.
+
+**Free conquest** (C) is the separate four-lane strategy map. Choose a keep, then Attack. A check marks a captured keep. Select it to defend or replay. Army strength increases automatically every two captures and previously purchased ranks carry over. Spend crowns on city defenses. **Last Stand** (S) and **Online co-op** (V) are separate modes.
 
 ## Kingdom and heroes
 
 On the Conquest map, press **B** for your kingdom. Each first capture adds a building and one permanent choice. Haven adds 0.25 starting supply, Watch adds 5 starting power up to the 100 cap. You can decide later. After six choices, a Watch majority gives one ending and Haven or a tie gives the other. Use D inside the completed kingdom to revisit your ending. Older saves receive one choice per captured keep.
 
-Press **A** on the map to choose your hero and army. Once per solo campaign battle, press **B** or click the hero card to send a champion down your selected lane for free. Eira freezes enemies, Soren scorches enemies and Nia restores allied health. The selected hero levels up at one and four first-time captures or successful counterattack defenses.
+Press **A** on the map to choose your hero and army. Once per solo conquest battle, press **B** or click the hero card to send a champion down your selected lane for free. Eira freezes enemies, Soren scorches enemies and Nia restores allied health. The selected hero levels up at one and four first-time captures or successful counterattack defenses.
 
 ## The Great Clash
 
@@ -30,9 +32,9 @@ Open Online play and press **K** or choose **Create campaign**. Share your code 
 
 ## Conquest tactics
 
-Once per campaign battle, send a front-line troop and an Archer to the same lane. Both troops must still be alive. Mira’s flare hits every enemy currently in that lane for 55 damage, so save it for a crowded lane. Starting troops and reinforcements do not count. This ability stays out of Last Stand and online matches.
+Once per conquest battle, send a front-line troop and an Archer to the same lane. Both troops must still be alive. Mira’s flare hits every enemy currently in that lane for 55 damage, so save it for a crowded lane. Starting troops and reinforcements do not count. This ability stays out of Last Stand and online matches.
 
-Each new capture lights one of six beacons. The rescue story follows the order you choose.
+
 
 ## Online Last Stand for 2–4 players
 

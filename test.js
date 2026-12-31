@@ -312,3 +312,21 @@ test('kingdom spending, heroes, rare events and counterattack rewards stay in ca
  assert.equal(mana,9);assert.equal(power,65)
  `,browser)
 })
+
+test('river story, pending rewards and conquest ranks survive old or partial saves',()=>{
+ const {readFileSync}=require('node:fs'),{runInNewContext}=require('node:vm')
+ const ctx=new Proxy({},{get:()=>()=>ctx}),canvas={getContext:()=>ctx}
+ const browser={hosted:false,document:{querySelector:()=>canvas,createElement:()=>canvas},requestAnimationFrame(){},
+  localStorage:{getItem:()=>null,setItem(){}},assert}
+ runInNewContext(readFileSync(require.resolve('./client.js'),'utf8')+`
+ key('Enter');assert(chapter.film)
+ for(const t of [1,5,9]){chapter.film.t=t;draw()}
+ chapter.film.replay=true;key('Escape');assert(!chapter.film)
+ save.road=[2,0,-1,3];roadProgress();assert.deepEqual([...save.road],[2,0,-1])
+ save.won=[0,1,2,3];save.level=[3,0,1];initRealm()
+ assert.deepEqual([...save.level],[3,2,2])
+ assert.deepEqual([...save.road],[2,0,-1])
+ draw();key('KeyC');draw();key('KeyO');draw();key('Escape');assert(!toolsOpen)
+ opening();runFilm(true);chapter.film.t=5;draw();key('Escape');assert(!chapter.film)
+ `,browser)
+})

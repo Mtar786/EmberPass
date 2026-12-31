@@ -5,6 +5,9 @@ const houses=[['',blue]],net=null,save={house:0},regaliaId=()=>0
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x)),rand=(n=1)=>Math.random()*n
 let army,shots,particles,phase,siege,age,clock=0,choice,placements,focus,wall,kills,shakes,waves,notice,ttl,paused,cursor,first,fallen
 const names=['Shields','Archers','Cavalry','Rally'],ranks=[0,1,4]
+const march=typeof config!=='undefined'&&!!config.road&&config.stage>0,iceBridge=march&&config.stage===1
+const crossing={left:506,right:631,edge:344}
+let broken,flank,king,kingAttack
 let waveSide,waveLimit,bonusAt,breakthrough,size,reserveSeconds,seed,stock,party,pressure,maxWall,stone,powerTowers,watchBows,engines,nextBolt,nextRock,lastWave,serial
 const headless=typeof document==='undefined'
 function roll(limit=1){
@@ -15,6 +18,7 @@ function start(){
  seed=config.seed>>>0
  party=config.players
  siege=config.level
+ broken=0;flank=null;king=null;kingAttack=null
  waveSide=0;waveLimit=config.road?[3,4,5,5,6,7][config.stage]:7
  bonusAt=party===1?32:44;breakthrough=0
  phase='deploy';waves=0;army=[];shots=[];particles=[];fallen=[];age=kills=ttl=shakes=lastWave=serial=0
@@ -25,7 +29,7 @@ function start(){
  if(config.extra===5)size[0]+=3
  reserveSeconds=[4.2,5.3,5.9,6.4][party-1]
  pressure=[1,1.09,1.15,1.24][party-1]
- if(config.road)pressure*=[1,1.04,1,1.04,1,1.04][config.stage]
+ if(config.road)pressure*=[1,1.01,1,1.04,1,1.01][config.stage]
  const [walls,towers,bows,catapults]=config.up
  maxWall=stone=100+30*walls
  powerTowers=towers;watchBows=bows;engines=catapults
@@ -43,7 +47,7 @@ function start(){
 function makeGiant(x,y){
  const giant=spawn(-1,0,x,y)
  giant.giant=true;giant.h=giant.max=Math.round((400+90*siege)*pressure)
- giant.windup=0;giant.boulder=5;giant.cd=0
+ giant.windup=0;giant.boulder=5;giant.cd=0;return giant
 }
 function spawn(d,k,x,y,owner=-1){
  const h=[112,55,119][k]*(d===1?1.08:pressure*(.95+.025*(siege-1)))
@@ -108,6 +112,10 @@ function burst(x,y,c,n=5){
 function strike(v,amount,thrust=0){
  if(v.h<=0)return
  v.h-=amount*(v.boost>0?.68:1);v.hit=.095
+ if(v.crown){
+  if(v.crown<3)v.h=Math.max(v.h,v.max*(3-v.crown)/3)
+  else if(age<v.guardUntil)v.h=Math.max(v.h,1)
+ }
  if(thrust&&!v.giant){v.x=clamp(v.x-v.d*thrust,65,1166);shakes=Math.max(shakes,3)}
  if(v.h<=0){
   if(v.d===-1&&++kills%bonusAt===0){
@@ -117,7 +125,7 @@ function strike(v,amount,thrust=0){
   }
   if(!headless)fallen.push({...v,target:null,life:1.7})
   burst(v.x,v.y-11,v.d>0?blue:red,7)
-  if(v.giant){announce('Siege giant down!',1.6);shakes=6;if(!headless)horn()}
+  if(v.giant){if(v.crown)kingAttack=null;announce(v.crown?'The Ash King falls!':'Giant down!',1.6);shakes=6;if(!headless)horn()}
  }else burst(v.x,v.y-16,gold,thrust?8:2)
  if(!headless&&rand()<.14)clank()
 }
@@ -150,12 +158,57 @@ function fireDefenses(foes){
   }
  }
 }
+// On the march the garrison tries to sever the column's supply line.
+function campaignEvents(){
+ if(iceBridge&&!broken&&age>=9){
+  broken=age;shakes=10
+  for(let j=0;j<8;j++)burst(crossing.left+15*j,288,gold,10)
+  if(!headless)sound(170,.8,.12,'sawtooth',35)
+ }
+ if(flank&&age>=flank.at){
+  const {x,y,k}=flank
+  for(const u of group(-1,k,y,x))u.flanker=age+3
+  announce(k===2?'Cavalry ambush!':'Archers on the bank!',2)
+  if(!headless)horn()
+  flank=null
+ }
+}
+function raiseKing(){
+ // The captured iron key opens a supply cache as the royal guard arrives.
+ stone=Math.min(maxWall,stone+32);wall=Math.ceil(100*stone/maxWall)
+ king=makeGiant(1090,402);king.crown=1
+ king.h=king.max=1050
+ king.boulder=4
+ king.guardUntil=0
+ announce('Ash King   •   Supplies restored',2.1)
+ if(!headless)horn()
+}
+function ruleKing(u,friends,hits){
+ if(u.crown<3&&age>=u.guardUntil&&u.h<=u.max*(3-u.crown)/3){
+  u.crown++;u.guardUntil=age+2.1;shakes=5
+  // Telegraph a smash where it will land, giving time to rally that group.
+  const target=friends.find(a=>a.k===1)||friends[0]
+  if(target)kingAttack={x:target.x,y:target.y,at:age+1.8}
+  u.boulder=Infinity
+  u.cd=0;u.windup=0
+  stock[0]=Math.min(3,stock[0]+1)
+  announce(u.crown===2?'Rally the marked troops!':'Last stand!',1.8)
+  if(!headless)sound(180,.64,.08,'sawtooth',76)
+ }
+ if(kingAttack&&age>=kingAttack.at){
+  const {x,y}=kingAttack
+  for(let a of friends)if((a.x-x)**2+(a.y-y)**2<83**2)hits.push([a,26,10])
+  burst(x,y,red,36);kingAttack=null;shakes=9
+  if(!headless)sound(110,.5,.14,'triangle',27)
+ }
+}
 function giantMove(u,v,dist,friends,hits,dt){
+ if(u.crown)ruleKing(u,friends,hits)
  u.boulder-=dt
  if(u.windup>0){
   u.windup=Math.max(0,u.windup-dt)
   if(u.windup===0){
-   u.swing=.31;u.cd=1.8;shakes=5
+   u.swing=.31;u.cd=u.crown===3?.65:1.8;shakes=5
    if(u.throwing){
     u.boulder=10
     shots.push({x:u.x,y:u.y-60,rock:true,wallHit:true,v:{x:48,y:u.y},damage:15+siege*2,t:0,dur:1.25})
@@ -174,7 +227,7 @@ function giantMove(u,v,dist,friends,hits,dt){
  if(u.x<103&&dist>57){
   if(u.cd<=0){hitWall(22,u.y);u.cd=2;u.swing=.31}
  }else if(dist>57){
-  u.mx=-32.4*dt
+  u.mx=-(u.crown>1?49:32.4)*dt
   u.my=v?clamp((v.y-u.y)*.9,-16.5,16.5)*dt:0
   u.walking=true
  }
@@ -182,6 +235,7 @@ function giantMove(u,v,dist,friends,hits,dt){
 function step(dt=1/30){
  if(phase!=='fight')return
  age+=dt
+ if(march)campaignEvents()
  for(let i=0;i<party;i++)stock[i]=Math.min(3,stock[i]+dt/reserveSeconds)
  const remaining=army.reduce((n,u)=>n+(u.d<0),0)
  // Press a winning line quickly. Let a player on the ropes regroup.
@@ -192,16 +246,27 @@ function step(dt=1/30){
   const packs=[[2,0,1],[2,2,0,2],[1,0,1,2,1],[0,0,2,0,0],[1,2,0,1,2,0],[2,0,1,0,2,1,0]]
   const k=config.road?packs[config.stage][waves]:[2,0,1,0,2,1,0][waves]
   waveSide=y
-  const attackers=group(-1,k,y,1140)
-  if(waves===0||waves===4)for(let j=0;j<3;j++)attackers[j].raider=true
+  const ambush=march&&waves===0&&(config.stage===1||config.stage===2)
+  if(ambush){
+   waveSide=0;flank={at:age+3,k,x:config.stage===1?632:540,y}
+   stock[0]=Math.min(3,stock[0]+1)
+   announce(config.stage===1?'Riders below!':'Ambush above!',2.6)
+  }else{
+   const attackers=group(-1,k,y,1140)
+   if(waves===0||waves===4)for(let j=0;j<3;j++)attackers[j].raider=true
+  }
   if(waves%2===0||siege>1&&waves===3)group(-1,0,lo+hi-y,1120)
   if(siege===3&&waves===5)group(-1,1,410,1120)
   if(party>=2&&waves%2===1)group(-1,0,400,1160)
   if(party>=3&&waves%2===0)group(-1,1,400,1160)
   if(party>=4&&waves%2===1)group(-1,2,lo+hi-y,1120)
   const giantWave=config.road&&config.stage>=4&&waves===waveLimit-2
-  if(giantWave)makeGiant(1120,402)
-  announce(giantWave?'A second giant!':waves===waveLimit-1?'Final wave!':(['Shields','Archers','Riders'][k]+'   •   '+(y<400?'Upper road':'Lower road')),1.45)
+  if(giantWave&&config.stage===4)makeGiant(1120,402)
+  if(giantWave&&config.stage===5)raiseKing()
+  else if(march&&config.stage===3&&waves===2){
+   stock[0]=Math.min(3,stock[0]+1)
+   announce('Builders freed!   +1 order',2)
+  }else if(!ambush&&!king)announce(giantWave?'A second giant!':waves===waveLimit-1?'Final wave!':(['Shields','Archers','Riders'][k]+'   •   '+(y<400?'Upper road':'Lower road')),1.45)
   waves++
  }
  const friends=army.filter(u=>u.d===1),foes=army.filter(u=>u.d<0)
@@ -243,7 +308,16 @@ function step(dt=1/30){
   }
   u.walking=!!(vx||vy);u.mx=vx*dt;u.my=vy*dt
  }
- for(const u of army){u.x+=u.mx;u.y+=u.my}
+ for(const u of army){
+  if(broken&&u.y<crossing.edge+20){
+   const {left,right,edge}=crossing
+   // Broken north span. Both banks must detour around its southern tip.
+   if(u.mx>0&&u.x<=left&&u.x>left-44||u.mx<0&&u.x>=right&&u.x<right+44){
+    u.mx*=.38;u.my=Math.max(u.my,54*dt)
+   }
+  }
+  u.x+=u.mx;u.y+=u.my
+ }
  // Solid bodies and lateral pressure turn a blocked advance into a flank.
  for(let i=0;i<army.length;i++){
   const a=army[i]
@@ -259,6 +333,11 @@ function step(dt=1/30){
    a.x-=dx*f;b.x+=dx*f;a.y-=dy*f*.84;b.y+=dy*f*.84
   }
   a.x=clamp(a.x,65,1166);a.y=clamp(a.y,lo,hi)
+  if(broken&&a.y<crossing.edge&&a.x>crossing.left&&a.x<crossing.right){
+   const {left,right,edge}=crossing
+   if(edge-a.y<Math.min(a.x-left,right-a.x))a.y=edge
+   else a.x=a.x<(left+right)/2?left:right
+  }
  }
  shots=shots.filter(s=>{
   s.t+=dt
@@ -290,3 +369,4 @@ if(typeof module!=='undefined'&&module.exports){
  get age(){return age},get kills(){return kills},get wall(){return wall}}
  `,['config'])
 }
+

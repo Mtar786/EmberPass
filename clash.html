@@ -1,7 +1,7 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><title>The Great Clash · Hold the city</title>
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>The Great Clash</title>
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <style>*{box-sizing:border-box}body{margin:0;background:#0e0e19;display:grid;place-items:center;height:100dvh}canvas{display:block;width:min(100vw,157.8947dvh);touch-action:none;cursor:crosshair;user-select:none}#status{position:absolute;left:-9999px}</style></head>
-<body><canvas width="1200" height="760" aria-label="Defend the city. Select a squad with 1 to 3 then click on the left to place. Space charges. During battle click to reinforce, or use 4 to rally. P pauses."></canvas><div id="status" role="status"></div>
+<body><canvas width="1200" height="760" aria-label="Break the enemy line. Select a squad with 1 to 3 then click on the left to place. Space charges. During battle click to reinforce, or use 4 to rally. P pauses."></canvas><div id="status" role="status"></div>
 <script>
 'use strict'
 const bridge=window.frameElement.bridge,config=bridge.config,online=bridge.online,playerIndex=bridge.playerIndex
@@ -31,6 +31,7 @@ function back(){
  if((!online&&phase!=='fight')||paused)return bridge.exit()
  paused=true
 }
+const objective=march?'Supply':'Wall'
 const canvas=document.querySelector('canvas'),ctx=canvas.getContext('2d'),sky=parent.document.getElementById('passArt')
 let g=ctx
 function box(x,y,w,h,c){g.fillStyle=c;g.fillRect(x,y,w,h)}
@@ -61,8 +62,8 @@ function sprite(u,x,y,scale=1){
 }
 function titan(u,x,y,scale){
  const wind=Math.max(0,u.windup||0)/.84,slam=Math.sin(Math.PI*Math.min(1,(u.swing||0)/.31))
- const move=u.walking?Math.sin(clock*8)*3:0,hit=u.hit>0,heat=wind?'#ffdc76':'#ff6838'
- const mid=hit?'#ffeeb9':'#593651',steel=hit?white:'#ad5360',edge='#f3ac63'
+ const move=u.walking?Math.sin(clock*8)*3:0,hit=u.hit>0,heat=u.crown===3?'#ff312c':u.crown===2?'#fff8ac':wind?'#ffdc76':'#ff6838'
+ const mid=hit?'#ffeeb9':'#593651',steel=hit?white:u.crown?'#916624':'#ad5360',edge=u.crown?gold:'#f3ac63'
  g.save();g.translate(x,y);g.scale((u.face||u.d)*scale*1.5,scale*1.5)
  g.fillStyle='#1b1027aa';g.beginPath();g.ellipse(0,0,33,7,0,0,7);g.fill()
  if(wind&&u.throwing){
@@ -97,6 +98,11 @@ function titan(u,x,y,scale){
   g.restore()
  }
  poly([-8,-72,1,-86,10,-72,1,-62],ink);poly([-4,-72,1,-80,6,-72,1,-67],heat)
+ if(u.crown){
+  poly([-20,-69,-26,-93,-10,-85,0,-102,11,-85,26,-93,20,-69],ink)
+  poly([-17,-73,-21,-87,-8,-80,0,-95,9,-80,21,-87,17,-73],gold)
+  poly([-5,-77,0,-88,5,-77,0,-72],red)
+ }
  panel(-36,-39,22,21,ink,mid);box(-34,-34,18,4,edge)
  g.save();g.translate(26,-31);g.rotate(.42-(u.windup>0?(1-wind)*1.2:.13)+slam*1.21)
  line(0,14,0,-43,ink,9);line(0,14,0,-43,'#ab6244',4)
@@ -306,12 +312,62 @@ function button(x,y,w,h,s,fn,active=false,c=gold,z=16){
  if(s)label(s,x+w/2,y+h/2+z*.33,z,active?c:white)
  buttons.push({x,y,w,h,fn})
 }
+// The only upper crossing over the inlet at Icewatch.
+function drawSpan(){
+ const {left:x,right:X,edge:y}=crossing
+ g.save()
+ g.beginPath()
+ g.moveTo(x+9,213);g.lineTo(X-11,213);g.lineTo(X,258);g.lineTo(X-3,y-7)
+ g.lineTo(X-24,y+2);g.lineTo(x+20,y);g.lineTo(x,y-19);g.lineTo(x+4,248);g.closePath()
+ g.strokeStyle='#2b3856';g.lineWidth=13;g.stroke()
+ g.strokeStyle='#c0e6ff';g.lineWidth=7;g.stroke()
+ g.fillStyle=wash(214,123,'#182b52','#266087','#73c0cc');g.fill()
+ g.clip()
+ for(let j=0;j<22;j++){
+  const u=x+6+(j*43)%110,v=218+(clock*48+j*27)%122
+  line(u,v,u+9+j%12,v,'#bfffffb0',2)
+ }
+ g.restore()
+ const t=broken?Math.min(1,(age-broken)*1.8):0
+ const strain=age>6.5&&!broken
+ for(let j=0;j<13;j++){
+  const at=x-9+j*11.5,w=(j===0||j===12)?0:1
+  const p=Math.min(1,t*(1+j%3*.23))
+  g.save();g.translate(at,281+w*(p*p*52+(strain?3*Math.sin(clock*30+j):0)))
+  g.rotate(w*p*(j%2?1.7:-1.6));g.globalAlpha=1-w*p*.87
+  panel(-5,-51,13,101,'#261a2d',j%2?'#955e46':'#b17748')
+  box(-3,-50,2,95,'#deb078')
+  for(let k of [-44,43]){panel(-6,k-4,15,10,'#402633',strain?'#ef6c40':'#dd9e62');disk(1,k,2,ink)}
+  g.restore()
+ }
+ for(let u of [x-9,X+5])for(let v of [232,329]){panel(u-6,v-14,13,22,ink,'#a46b48');box(u-5,v-13,11,5,white)}
+ if(strain){
+  poly([x+55,232,x+75,260,x+51,275,x+70,300,x+49,328,x+60,300,x+40,275,x+68,259],ink)
+ }
+}
+function eventArt(){
+ const area=kingAttack||flank
+ if(!area)return
+ const {x,y,at}=area,r=kingAttack?83:69
+ const fraction=clamp((at-age)/(kingAttack?1.8:3),0,1)
+ disk(x,y,r,'#cf203c51');g.lineWidth=3;g.strokeStyle='#ffce83';g.stroke()
+ g.beginPath();g.arc(x,y,r-4,-Math.PI/2,Math.PI*(1.5-2*fraction))
+ g.lineWidth=5;g.strokeStyle='#ff5328';g.stroke()
+ if(kingAttack){
+  const py=y-fraction*282
+  for(let j=0;j<6;j++)disk(x,py-8*j,15-j*2,'#ffac45af')
+  disk(x,py,15,ink);disk(x,py,12,red);disk(x+2,py-4,6,gold)
+ }else{
+  disk(x,y,20,ink);label('!',x,y+10,30,gold)
+ }
+}
 function field(){
  g.save()
  g.beginPath();g.rect(0,0,W,606);g.clip()
  g.translate(Math.sin(clock*177)*shakes*.45,Math.cos(clock*159)*shakes*.45)
  if(!bg||landKey!==config.stage)terrain()
  g.drawImage(bg,0,0)
+ if(iceBridge)drawSpan()
  for(let j=0;j<58;j++){
   const speed=13+(j*27%39),snow=landKey===1,leaf=landKey===3||landKey===2
   const x=(j*387+clock*speed)%W,y=(j*227+clock*speed)%604
@@ -341,8 +397,11 @@ function field(){
  }
  for(const u of list){
   if(u.giant){
+   if(u.crown)continue
    const y=u.y-(u.windup>0&&u.throwing?122:91)
    panel(u.x-31,y,62,7,ink,'#661e2a');box(u.x-29,y+2,58*clamp(u.h/u.max,0,1),3,u.windup>0?gold:red)
+  }else if(u.flanker>age){
+   poly([u.x-6,u.y-48,u.x+6,u.y-48,u.x,u.y-40],gold)
   }else if(config.players>1&&u.d>0&&u.owner>=0){
    const x=u.x,y=u.y,r=u.owner===playerIndex?5:4
    poly([x-r,y,x,y-r,x+r,y,x,y+r],ink)
@@ -361,6 +420,7 @@ function field(){
   const theta=Math.atan2(s.v.y-16-s.y-185*Math.cos(p*Math.PI),s.v.x-s.x)
   line(x,y,x-14*Math.cos(theta),y-14*Math.sin(theta),ink,3);line(x,y,x-11*Math.cos(theta),y-11*Math.sin(theta),white,1.6)
  }
+ eventArt()
  for(const p of particles)box(p.x,p.y,3,3,p.c)
  if(!paused&&(prep||phase==='fight')&&cursor&&cursor.y>211&&cursor.y<589){
   let x=prep?clamp(cursor.x,109,462):cursor.x,y=clamp(cursor.y,lo,hi)
@@ -387,19 +447,25 @@ function draw(){
   let c=d===1?blue:red,x=d===1?44:1156
   g.save();g.translate(x,38);poly([-22,-24,22,-24,21,7,0,27,-21,7],ink);poly([-19,-21,19,-21,18,6,0,23,-18,6],c)
   poly([-15,-17,15,-17,14,5,0,18,-14,5],d===1?'#13427c':'#8c2335');insignia(0,-1,11,0,white);g.restore()
-  label(d===1?bridge.name.toUpperCase():'ASH LEGION',x+d*37,32,19,c,d===1?'left':'right')
-  label(d===1?allies+' defenders':enemies+' invaders',x+d*37,58,16,white,d===1?'left':'right')
+  label(d===1?(march?'YOUR ARMY':bridge.name.toUpperCase()):'ASH LEGION',x+d*37,32,19,c,d===1?'left':'right')
+  label(d===1?allies:enemies,x+d*37,60,23,white,d===1?'left':'right')
  }
  const title=config.road?'Chapter '+(config.stage+1)+' of 6':online?'Player '+(playerIndex+1)+' of '+party:'City defense'
- label(prep?title:waves===waveLimit?'Final wave':'Wave '+(waves+1)+' / '+(waveLimit+1),600,38,27,white,'center',true)
- label(prep?(online?'Your squads':'Hold the walls'):'Wall   '+wall+'%',600,65,19,online&&prep?playerTint[playerIndex]:gold)
- panel(435,78,330,11,ink,'#59263a');box(437,80,326*wall/100,7,wall<35?red:blue)
+ label(prep?(march?bridge.name:title):waves===waveLimit?'Final wave':'Wave '+(waves+1)+' / '+(waveLimit+1),600,38,27,white,'center',true)
+ label(prep?(online?'Your squads':march?'Protect your supply line':'Hold the walls'):objective+'   '+wall+'%',600,65,19,online&&prep?playerTint[playerIndex]:gold)
+ if(!prep){panel(435,78,330,11,ink,'#59263a');box(437,80,326*wall/100,7,wall<35?red:blue)}
  if(prep){
   plate(312,107,576,80,'#e4b776','#181527ea')
   button(24,111,149,41,online?'Leave [Esc]':'Back [Esc]',back)
   label(bridge.count?'Starting in '+bridge.count:charge?'Place '+charge+' squad'+(charge>1?'s':''):'Ready for battle',600,141,28,gold,'center',true)
-  label(online?'Your army charges automatically.':charge?'Tap your side of the field. Keep archers behind shields.':'Press Space or tap Charge.',600,169,18)
-  if(canUndo(playerIndex))button(941,111,232,44,'Undo last squad  [Z]',undo)
+  label(online?'Your army charges automatically.':charge?'Tap the left side to deploy.':'Press Space or tap Charge.',600,169,18)
+  if(canUndo(playerIndex))button(941,111,232,44,'Undo  [Z]',undo)
+ }
+ if(king?.h>0&&playing){
+  plate(844,95,332,58,red,'#201725f3')
+  label('Ash King   '+['','I','II','III'][king.crown],1010,123,22,gold,'center',true)
+  panel(859,131,302,10,ink,'#56253e');box(861,133,298*king.h/king.max,6,red)
+  for(let j=1;j<=2;j++)box(860+j*99,131,3,10,ink)
  }
  if(playing&&waveSide&&age-lastWave<2.5){
   const x=1123+Math.sin(clock*11)*9,y=waveSide
@@ -408,11 +474,15 @@ function draw(){
  }
  if(playing&&breakthrough>age){
   plate(26,99,268,43,gold,'#24192ef5')
-  label('Breakthrough   +1 order',160,127,20,gold)
+  label('Bonus   +1 order',160,127,20,gold)
  }
- if(ttl>0&&playing){
+ if(iceBridge&&playing&&age>6.5&&age<10.7){
+  plate(377,119,446,46,gold,'#20192df5')
+  label(broken?'North bridge down':'Bridge cracking! Push south.',600,149,22,gold)
+ }else if(ttl>0&&playing){
   const big=notice==='CHARGE!'
-  label(notice,600,181,big?51:26,ink,'center',true);label(notice,600,178,big?51:26,gold,'center',true)
+  if(big){label(notice,600,158,51,ink,'center',true);label(notice,600,155,51,gold,'center',true)}
+  else{plate(375,111,450,44,'#bc8954','#171728f5');label(notice,600,141,22,white)}
  }
  box(0,604,W,156,wash(604,156,'#29243b','#151426','#10111f'));box(0,604,W,2,'#e6b577')
  const cards=prep?3:4
@@ -422,7 +492,7 @@ function draw(){
   box(25+i*52,655,46,13,'#514259')
   box(25+i*52,655,46*clamp(charge-i,0,1),13,blue)
  }
- label(prep?'Free squads':charge>=1?'Deploy now':'Ready in '+Math.ceil((1-charge%1)*reserveSeconds)+'s',25,694,18,charge>=1?blue:white,'left')
+ label(prep?'':charge>=1?'Ready':Math.ceil((1-charge%1)*reserveSeconds)+'s',25,694,18,charge>=1?blue:white,'left')
  for(let i=0;i<cards;i++){
   const x=197+i*180,on=i===choice,c=on?gold:white
   button(x,623,171,84,'',()=>select(i),on)
@@ -430,14 +500,14 @@ function draw(){
   else sprite({d:1,k:i},x+32,686,.75)
   label(''+(i+1),x+151,645,15,c)
   label(names[i],x+58,664,21,c,'left')
-  label([size[0]+' front line',size[1]+' ranged',size[2]+' riders','Heal + boost'][i],x+58,688,16,white,'left')
+  label(i===3?'Heal + boost':'× '+size[i],x+58,688,16,white,'left')
  }
  if(!prep&&charge>=1&&playing){box(25,703,150,3,'#67e2ff')}
  if(prep&&online)label('Charge in '+Math.ceil((450-tick)/30)+'s',890,674,24,gold)
  else if(prep)button(742,623,307,84,'CHARGE   [Space]',begin,true,gold,22)
  else if(playing)button(923,623,126,84,online?'Leave':'Pause  [P]',()=>paused=true)
- button(1060,623,117,84,mute?'Unmute':'Sound on',toggle)
- let hint=prep?(bridge.story||'Arrows to aim   •   Enter to deploy   •   Z to undo'):choice===3?'Tap your soldiers to heal them and boost attacks.':charge>=1?'Tap the front that needs help.':'Next bonus order in '+(bonusAt-kills%bonusAt)+' kills'
+ button(1060,623,117,84,mute?'Unmute':'Mute',toggle)
+ let hint=prep?(bridge.story||'Arrows to aim   •   Enter to deploy   •   Z to undo'):kingAttack?'4   •   Rally inside the ring to reduce damage.':choice===3?'Tap allies to heal and boost.':charge>=1?'Tap to reinforce.':''
  label(hint,600,740,18,charge>=1&&!prep?gold:white)
  if(bridge.wait&&!paused){
   buttons=[];box(0,0,W,H,'#100d2099');label('Waiting for a teammate to reconnect…',600,340,28,gold)
@@ -447,16 +517,16 @@ function draw(){
   const win=phase==='victory'
   if(win&&!online&&prize===null)prize=bridge.done()
   plate(182,173,836,388,gold,wash(173,388,'#38293e','#181628'))
-  label(bridge.name.toUpperCase()+'    /    SIEGE '+siege,600,221,15,gold)
-  label(paused?online?'Leave the battle?':'Paused':win?'Siege broken':'The walls fell',600,286,48,white,'center',true)
-  label(kills+' invaders defeated    •    '+Math.floor(age)+' seconds    •    Wall '+wall+'%',600,331,18)
-  label(paused?online?'Leaving ends the siege for everyone. The fight continues while you decide.':'Break their army before it reaches the city.':win?config.road?(config.stage===5?'The last beacon burns.':'Mira lights beacon '+(config.stage+1)+' of 6.'):prize?'City secured   •   +2 crowns':'The city stands.':'Try reinforcing weak flanks with fresh shields.',600,382,18,gold)
+  label(bridge.name.toUpperCase(),600,221,15,gold)
+  label(paused?online?'Leave the battle?':'Paused':win?march?'Victory':'Siege broken':march?'Supply line lost':'The walls fell',600,286,48,white,'center',true)
+  label(kills+' defeated    •    '+objective+' '+wall+'%',600,331,18)
+  label(paused?online?'Leaving ends the siege for everyone. The fight continues while you decide.':march?'Protect your supply line.':'Hold the walls.':win?config.road?(bridge.victory||'Victory at '+bridge.name):prize?'City secured   •   +2 crowns':'The city stands.':'Try reinforcing weak flanks with fresh shields.',600,382,18,gold)
   if(config.road&&win){
-   button(375,422,450,68,config.stage===5?'See the ending   [Enter]':'Choose your reward   [Enter]',bridge.exit,true,gold,21)
+   button(375,422,450,68,config.stage===5?'See the ending   [Enter]':'Continue   [Enter]',bridge.exit,true,gold,21)
   }else button(280,422,312,68,paused?'Resume [P]':'Play again [Enter]',()=>{if(paused)paused=false;else retry()},true)
   if(!config.road||!win)button(608,422,312,68,online?'Leave room [Esc]':config.road?'Campaign [Esc]':'Fortifications [Esc]',bridge.exit)
  }
- const status=phase+': '+allies+' defenders, '+enemies+' enemies, '+Math.floor(charge)+' orders. '+names[choice]
+ const status=phase+': '+allies+' allies, '+enemies+' enemies, '+Math.floor(charge)+' orders. '+names[choice]+(kingAttack?'. Rally inside the ring.':flank?'. Ambush on the '+(flank.y<400?'upper':'lower')+' road.':'')
  if(status!==lastStatus){document.getElementById('status').textContent=status;lastStatus=status}
 }
 function select(i){choice=i;sound(480,.07)}
@@ -510,3 +580,4 @@ bridge.pad=code=>onkeydown({code,key:code.slice(5)})
 start();bridge.receive=receive;if(bridge.latest)receive(bridge.latest)
 window.focus();draw();requestAnimationFrame(frame)
 </script></body></html>
+
