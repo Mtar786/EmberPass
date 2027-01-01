@@ -8,6 +8,12 @@ Choose **Start campaign**. Escape skips the film. Select a squad, then tap the f
 
 [Free conquest](https://ember-pass.onrender.com/#conquest) (C) is the separate four-lane strategy map. Choose a keep, then Attack. A check marks a captured keep. Select it to defend or replay. Army strength increases automatically every two captures and previously purchased ranks carry over. Spend crowns on city defenses. **Last Stand** (S) and **Online co-op** (V) are separate modes.
 
+## Battle orders
+
+In solo and co-op story battles, place three squads before the charge. Shield reinforcements rush forward and briefly resist damage. Cavalry pull back after impact and charge again if they survive. During battle, deploy archers on an enemy group for an immediate volley before they join your rear line.
+
+When a giant lifts a boulder, use **Archers [2]** on the marked giant to interrupt the throw. Pressing **2** during the warning aims at the giant so you can press **Enter** to fire. One teammate can stop the throw for everyone.
+
 ## The Stolen River with 2–4 players
 
 1. Open [Online co-op](https://ember-pass.onrender.com/#online) and choose **Create story room** under The Stolen River.

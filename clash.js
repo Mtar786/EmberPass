@@ -13,11 +13,17 @@ const crossing={left:506,right:631,edge:344}
 let broken,flank,king,kingAttack
 let waveSide,waveLimit,bonusAt,breakthrough,size,reserveSeconds,seed,stock,party,pressure,maxWall,stone,powerTowers,watchBows,engines,nextBolt,nextRock,lastWave,serial
 const headless=typeof document==='undefined'
+const remix=typeof config!=='undefined'&&config.road
+let effects=[],lastImpact=-2
+function impact(v,text,c){
+ if(!headless)effects.push({x:v.x,y:v.y,text,c,at:age})
+}
 function roll(limit=1){
  seed=(Math.imul(seed,1664525)+1013904223)>>>0
  return seed/4294967296*limit
 }
 function start(){
+ effects=[];lastImpact=-2
  seed=config.seed>>>0
  party=config.players
  siege=config.level
@@ -31,6 +37,7 @@ function start(){
  if(config.extra===4)size[2]+=companions?1:2
  if(config.extra===5)size[0]+=companions?2:3
  reserveSeconds=(companions?[4.2,4.9,5.3,5.6]:[4.2,5.3,5.9,6.4])[party-1]
+ if(remix)reserveSeconds*=6/7
  pressure=[1,1.09,1.15,1.24][party-1]
  if(config.road)pressure*=[1,1.01,1,1.04,1,1.01][config.stage]
  const [walls,towers,bows,catapults]=config.up
@@ -108,6 +115,30 @@ function order(i,k,x,y){
  }else{
   const squad=group(1,k,y,arrival(x,y,k),i)
   if(prep)placements[i].push(squad)
+  if(remix){
+   for(const u of squad){
+    if(k===0){u.brace=prep?6:age+4;u.sprint=prep?2:age+1.7}
+    if(k===2){u.second=true;u.aim=y;u.sprint=prep?2:age+2.2}
+   }
+   if(!prep&&k===1){
+    const targets=army.filter(v=>v.d<0).sort((a,b)=>((a.x-x)**2+(a.y-y)**2*3)-((b.x-x)**2+(b.y-y)**2*3))
+    if(targets.length){
+     const stop=targets.find(v=>v.giant&&v.throwing&&v.windup>0&&Math.abs(v.x-x)<95&&y>=v.y-130&&y<=v.y+55)
+     const lead=stop||targets[0],pack=targets.filter(v=>Math.hypot(v.x-lead.x,v.y-lead.y)<92)
+     if(stop){
+      stop.boulder=10;stop.windup=0;stop.throwing=false;stop.cd=1.6
+      shakes=6;announce('Boulder stopped!',1.3)
+      if(!headless)sound(270,.32,.1,'triangle',840)
+     }
+     squad.forEach((u,j)=>{
+      shots.push({x:u.x,y:u.y-18,v:stop||pack[j%pack.length],damage:(stop?17:25)*(1+.22*watchBows),t:0,dur:.48+.027*j,volley:true})
+      u.cd=2;u.swing=.31
+     })
+     impact(lead,stop?'Interrupted!':'Volley',blue)
+     if(!headless)sound(980,.32,.06,'triangle',190)
+    }
+   }
+  }
   for(let u of squad)burst(u.x,u.y,blue,3)
   if(!headless)sound(k===2?176:300,.1)
  }
@@ -119,6 +150,11 @@ function burst(x,y,c,n=5){
 }
 function strike(v,amount,thrust=0){
  if(v.h<=0)return
+ if(v.brace>age){
+  amount*=thrust?.25:.62
+  if(thrust&&age-lastImpact>.45){impact(v,'Blocked!',blue);lastImpact=age}
+  thrust=0
+ }
  v.h-=amount*(v.boost>0?.68:1);v.hit=.095
  if(v.crown){
   if(v.crown<3)v.h=Math.max(v.h,v.max*(3-v.crown)/3)
@@ -232,7 +268,7 @@ function giantMove(u,v,dist,friends,hits,dt){
   return
  }
  if(u.boulder<=0||dist<=57&&u.cd<=0){
-  u.windup=.84;u.throwing=u.boulder<=0
+  u.throwing=u.boulder<=0;u.windup=remix&&u.throwing?2.15:.84
   return
  }
  if(u.x<103&&dist>57){
@@ -246,6 +282,7 @@ function giantMove(u,v,dist,friends,hits,dt){
 function step(dt=1/30){
  if(phase!=='fight')return
  age+=dt
+ if(effects.length)effects=effects.filter(p=>age-p.at<.95)
  if(march)campaignEvents()
  for(let i=0;i<party;i++)stock[i]=Math.min(3,stock[i]+dt/reserveSeconds)
  const remaining=army.reduce((n,u)=>n+(u.d<0),0)
@@ -296,6 +333,9 @@ function step(dt=1/30){
   u.target=v
   const dx=v?v.x-u.x:-1,dy=v?v.y-u.y:0,dist=v?(Math.sqrt(dx*dx+dy*dy)||1):Infinity
   if(u.giant){giantMove(u,v,dist,friends,hits,dt);continue}
+  if(u.withdraw>age&&u.x>91){
+   u.face=-1;u.walking=true;u.mx=-134*dt;u.my=(u.aim<405?-1:1)*42*dt;continue
+  }else if(u.withdraw){u.withdraw=0;u.ride=true;u.cd=0;u.sprint=age+1.8}
   const bow=u.k===1,reach=bow?244:(u.k===2?34:27)+(v?.giant?17:0),speed=[45,39,94][u.k]*(age<4?1.64:waves===waveLimit?1.38:1)
   u.face=Math.sign(dx)||u.d
   let vx=0,vy=0
@@ -305,6 +345,7 @@ function step(dt=1/30){
    else if(u.cd<=0){hitWall(6,u.y);u.cd=1.6;u.swing=.31}
   }else if(dist>reach){
    vx=speed*dx/dist;vy=speed*dy/dist*.85
+   if(u.sprint>age){vx*=1.65;vy*=1.65}
   }else{
    if(bow&&dist<112&&(u.d>0?friends:foes).some(a=>a.k!==1&&(a.x-u.x)*u.d>0&&Math.abs(a.y-u.y)<65))vx=-u.d*26
    if(u.cd<=0){
@@ -313,7 +354,15 @@ function step(dt=1/30){
     if(bow)shots.push({x:u.x,y:u.y-18,v,damage:damage*(v.k===0&&!v.giant?.7:1)*(u.d>0?1+.22*watchBows:1),t:0,dur:.23+dist/600})
     else{
      if(!first){first=true;shakes=6;if(!headless)clank()}
-     hits.push([v,damage*(u.ride?3.7:1),u.ride?12:0]);u.ride=false
+     if(remix&&u.d>0&&u.ride&&u.owner>=0){
+      if(age-lastImpact>.6){
+       impact(v,u.second?'Charge!':'Second strike!',gold);lastImpact=age;shakes=6
+       if(!headless)sound(120,.33,.18,'triangle',30)
+      }
+      if(u.second){u.second=false;u.withdraw=age+.95}
+     }
+     const chargePower=remix&&u.d>0&&u.owner>=0?(u.withdraw?3.25:2.25):3.7
+     hits.push([v,damage*(u.ride?chargePower:1),u.ride?12:0]);u.ride=false
     }
    }
   }
@@ -337,6 +386,7 @@ function step(dt=1/30){
    if(Math.abs(dx)>55)continue
    const dy=(b.y-a.y)*1.25
    if(Math.abs(dy)>55)continue
+   if(a.d===b.d&&(a.withdraw>age||b.withdraw>age))continue
    const min=18+(a.giant||b.giant?17:0)+(a.k===2?5:0)+(b.k===2?5:0)+(a.d!==b.d?4:0)
    const r2=dx*dx+dy*dy
    if(r2>=min*min)continue

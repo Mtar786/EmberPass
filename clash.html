@@ -61,7 +61,7 @@ function sprite(u,x,y,scale=1){
  g.save();g.translate(x,y);g.scale(scale*dir*u.d,scale);g.drawImage(pic,-54,-81);g.restore()
 }
 function titan(u,x,y,scale){
- const wind=Math.max(0,u.windup||0)/.84,slam=Math.sin(Math.PI*Math.min(1,(u.swing||0)/.31))
+ const wind=Math.max(0,u.windup||0)/(remix&&u.throwing?2.15:.84),slam=Math.sin(Math.PI*Math.min(1,(u.swing||0)/.31))
  const move=u.walking?Math.sin(clock*8)*3:0,hit=u.hit>0,heat=u.crown===3?'#ff312c':u.crown===2?'#fff8ac':wind?'#ffdc76':'#ff6838'
  const mid=hit?'#ffeeb9':'#593651',steel=hit?white:u.crown?'#916624':'#ad5360',edge=u.crown?gold:'#f3ac63'
  g.save();g.translate(x,y);g.scale((u.face||u.d)*scale*1.5,scale*1.5)
@@ -391,12 +391,20 @@ function field(){
   g.lineWidth=5;g.strokeStyle='#fa421b';g.stroke()
  }
  for(const u of list){
+  if(u.brace>age)line(u.x+12,u.y-22,u.x+12,u.y-4,blue,3)
   if(u.boost>0)box(u.x-10,u.y+1,20,2,gold)
   if(u.walking&&u.k===2&&u.ride)box(u.x-25*u.d,u.y-1,16,3,'#ffe1a588')
   sprite(u,u.x,u.y,(.53+(u.y-lo)*.00028)*(u.k===2?1.07:1))
  }
  for(const u of list){
   if(u.giant){
+   if(remix&&u.throwing&&u.windup>0){
+    const x=clamp(u.x,90,W-90),y=u.y-43
+    g.beginPath();g.arc(u.x,y,56,-Math.PI/2,-Math.PI/2+2*Math.PI*u.windup/2.15)
+    g.strokeStyle=red;g.lineWidth=5;g.stroke()
+    plate(x-74,y+61,148,31,red,ink)
+    label(reserves(playerIndex)>=1?'Volley  [2]':'Incoming!',x,y+83,17,white)
+   }
    if(u.crown)continue
    const y=u.y-(u.windup>0&&u.throwing?122:91)
    panel(u.x-31,y,62,7,ink,'#661e2a');box(u.x-29,y+2,58*clamp(u.h/u.max,0,1),3,u.windup>0?gold:red)
@@ -410,6 +418,7 @@ function field(){
  }
  for(const s of shots){
   const p=s.t/s.dur,x=s.x+(s.v.x-s.x)*p,y=s.y+(s.v.y-16-s.y)*p-Math.sin(p*Math.PI)*59
+  if(s.volley)line(x-25,y-6,x,y,'#a8eeffbd',3)
   if(s.rock){
    if(s.wallHit){
     disk(s.v.x,s.v.y-16,20,'#ff61236a');g.strokeStyle=gold;g.lineWidth=2;g.stroke()
@@ -421,6 +430,13 @@ function field(){
   line(x,y,x-14*Math.cos(theta),y-14*Math.sin(theta),ink,3);line(x,y,x-11*Math.cos(theta),y-11*Math.sin(theta),white,1.6)
  }
  eventArt()
+ for(const p of effects){
+  const t=age-p.at,x=clamp(p.x,100,1100),y=p.y-46-42*t
+  g.save();g.globalAlpha=Math.min(1,(.95-t)*3)
+  g.beginPath();g.ellipse(p.x,p.y,10+t*72,5+t*34,0,0,2*Math.PI);g.strokeStyle=p.c;g.lineWidth=3*(1-t);g.stroke()
+  g.shadowBlur=5;g.shadowColor=ink
+  label(p.text,x+1,y+2,20,ink);label(p.text,x,y,20,p.c);g.restore()
+ }
  for(const p of particles)box(p.x,p.y,3,3,p.c)
  if(!paused&&(prep||phase==='fight')&&cursor&&cursor.y>211&&cursor.y<589){
   let x=prep?clamp(cursor.x,109,462):cursor.x,y=clamp(cursor.y,lo,hi)
@@ -428,6 +444,9 @@ function field(){
    disk(x,y,113,'#ffcf7333');g.strokeStyle=gold;g.lineWidth=2;g.stroke()
   }else{
    const px=arrival(x,y)
+   if(remix&&!prep&&choice===1){
+    g.beginPath();g.ellipse(x,y,80,53,0,0,2*Math.PI);g.fillStyle='#60dbff35';g.fill();g.strokeStyle=blue;g.lineWidth=2;g.stroke()
+   }
    line(px,y,prep?px+44:Math.max(px+80,x),y,'#d1faff99',2)
    for(let j=-1;j<=1;j++){
     g.globalAlpha=.67;sprite({k:choice,d:1},px,y+j*22,.6)
@@ -451,10 +470,15 @@ function draw(){
   label(d===1?allies:enemies,x+d*37,60,23,white,d===1?'left':'right')
  }
  const title=config.road?'Chapter '+(config.stage+1)+' of 6':online?'Player '+(playerIndex+1)+' of '+party:'City defense'
- label(prep?(march?bridge.name:title):waves===waveLimit?'Final wave':'Wave '+(waves+1)+' / '+(waveLimit+1),600,38,27,white,'center',true)
- label(prep?(online?'P'+(playerIndex+1)+'   /   '+party+' players':march?'Protect your supply line':'Hold the walls'):objective+'   '+wall+'%',600,65,19,online&&prep?playerTint[playerIndex]:gold)
+ label(prep&&remix?(charge?'Place '+charge+' squad'+(charge===1?'':'s'):'Ready to charge'):prep?(march?bridge.name:title):waves===waveLimit?'Final wave':'Wave '+(waves+1)+' / '+(waveLimit+1),600,38,27,white,'center',true)
+ const setupHint=online?'P'+(playerIndex+1)+'   •   '+(bridge.count?'Starting in '+bridge.count:charge?'Tap your side of the field':'Automatic charge'):(charge?'Tap your side of the field':'Press Space or tap Charge')
+ label(prep&&remix?setupHint:prep?(online?'P'+(playerIndex+1)+'   /   '+party+' players':march?'Protect your supply line':'Hold the walls'):objective+'   '+wall+'%',600,65,19,online&&prep?playerTint[playerIndex]:gold)
  if(!prep){panel(435,78,330,11,ink,'#59263a');box(437,80,326*wall/100,7,wall<35?red:blue)}
- if(prep){
+ if(prep&&remix){
+  button(24,111,149,41,online?'Leave [Esc]':'Map [Esc]',back)
+  if(online&&bridge.gift)label('Team upgrade   •   '+bridge.gift,600,100,17,gold)
+  if(canUndo(playerIndex))button(990,111,183,41,'Undo  [Z]',undo)
+ }else if(prep){
   plate(312,107,576,80,'#e4b776','#181527ea')
   button(24,111,149,41,online?'Leave [Esc]':'Back [Esc]',back)
   label(bridge.count?'Starting in '+bridge.count:charge?'Place '+charge+' squad'+(charge>1?'s':''):'Ready for battle',600,141,28,gold,'center',true)
@@ -500,7 +524,7 @@ function draw(){
   else sprite({d:1,k:i},x+32,686,.75)
   label(''+(i+1),x+151,645,15,c)
   label(names[i],x+58,664,21,c,'left')
-  label(i===3?'Heal + boost':'× '+size[i],x+58,688,16,white,'left')
+  label(remix?(prep?['Block','Rear guard','Charge twice'][i]:['Block','Fire volley','Charge twice','Heal + boost'][i]):i===3?'Heal + boost':'× '+size[i],x+58,688,16,white,'left')
  }
  if(!prep&&charge>=1&&playing){box(25,703,150,3,'#67e2ff')}
  if(online&&playing){disk(32,724,5,playerTint[playerIndex]);label('P'+(playerIndex+1),57,730,16,playerTint[playerIndex])}
@@ -509,6 +533,8 @@ function draw(){
  else if(playing)button(923,623,126,84,online?'Leave':'Pause  [P]',()=>paused=true)
  button(1060,623,117,84,mute?'Unmute':'Mute',toggle)
  let hint=prep?(bridge.story||'Arrows to aim   •   Enter to deploy   •   Z to undo'):kingAttack?'4   •   Rally inside the ring to reduce damage.':choice===3?'Tap allies to heal and boost.':charge>=1?'Tap to reinforce.':''
+ if(remix&&!kingAttack)hint=prep?'1–3   Choose troops      •      Z   Undo':choice===3?'Tap your troops to rally.':choice===1?'Tap enemies to rain arrows.':choice===2?'Tap a flank to send riders.':'Tap a gap to rush shields forward.'
+ if(remix&&playing&&charge>=1&&!kingAttack&&army.some(u=>u.giant&&u.throwing&&u.windup>0))hint='Archers [2]    •    Tap the giant to stop the throw'
  label(hint,600,740,18,charge>=1&&!prep?gold:white)
  if(online&&!prep&&!playing){buttons=[];return}
  if(bridge.wait&&!paused){
@@ -540,6 +566,7 @@ canvas.onpointerdown=e=>{
  audio();let {x,y}=pos(e)
  let b=buttons.find(b=>x>=b.x&&x<=b.x+b.w&&y>=b.y&&y<b.y+b.h)
  if(b)b.fn()
+ else if(remix&&phase==='fight'&&choice===1&&army.some(u=>u.giant&&u.throwing&&u.windup>0&&Math.abs(x-u.x)<95&&y>=u.y-130&&y<=u.y+55))command(x,y)
  else if(y>=210&&y<597)command(x,y)
  if(e.pointerType==='touch')cursor=null
  draw()
@@ -560,6 +587,10 @@ onkeydown=e=>{
  if(k==='ArrowLeft'||k==='ArrowRight')select((choice+(k==='ArrowLeft'?-1:1)+n)%n)
  if(k==='ArrowUp'||k==='ArrowDown')focus=clamp(focus+(k==='ArrowUp'?-52:52),lo,hi)
  if(k.startsWith('Arrow')||k.startsWith('Digit'))cursor={x:phase==='fight'?550:choice===1?156:425,y:focus}
+ if(remix&&choice===1&&(k==='Digit2'||k==='ArrowRight'||k==='ArrowLeft')){
+  const giant=army.find(u=>u.giant&&u.throwing&&u.windup>0)
+  if(giant)cursor={x:giant.x,y:giant.y}
+ }
  if(!online&&k==='Space'&&phase==='deploy')begin()
  else if(k==='Space'||k==='Enter'){let pointed=cursor&&cursor.y>=210&&cursor.y<597;command(pointed?cursor.x:choice===1?150:420,pointed?cursor.y:focus)}
 }

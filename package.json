@@ -1,5 +1,5 @@
 {
-  "name":"ember-pass","version":"17.0.0","private":true,
+  "name":"ember-pass","version":"20.0.0","private":true,
   "scripts":{"start":"node server.js","test":"node --test test.js coop.test.js expedition.test.js siege.test.js road.test.js","offline":"node build.js"},
   "engines":{"node":">=22 <25"},
   "dependencies":{"ws":"^8.18.3"}

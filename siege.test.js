@@ -25,6 +25,27 @@ function replay({config,tick,orders}){
  return game
 }
 
+test('four commanders share the interrupted throw but spend their own orders',()=>{
+ const room=createSiege(require('./siege-server').roadStart(),4,1)
+ for(let i=0;i<4;i++){
+  for(const k of [0,1,2])assert.ok(room.order(i,{k,x:k===1?150:435,y:265+i*86}))
+ }
+ for(let i=0;i<633;i++)room.step()
+ const before=replay(room.snapshot())
+ const giant=before.army.find(u=>u.giant)
+ assert.ok(giant.throwing&&giant.windup>0)
+ assert.ok(before.army.some(u=>u.owner>=0&&u.k===2&&u.second===false))
+ assert.ok(room.order(3,{k:1,x:giant.x,y:giant.y}))
+ const after=replay(room.snapshot())
+ assert.equal(after.army.find(u=>u.giant).throwing,false)
+ assert.equal(after.shots.filter(s=>s.volley).length,4)
+ assert.equal(after.reserves(0),before.reserves(0))
+ assert.equal(after.reserves(3),before.reserves(3)-1)
+ for(let i=0;i<100;i++)room.step()
+ assert.equal(room.wall,100)
+ assert.equal(replay(room.snapshot()).kills,room.kills)
+})
+
 test('siege parameters, replay safety and exact deployment deadline',()=>{
  assert.deepEqual(defenseConfig({...city,extra:55}),city)
  for(const partial of [{stage:-1},{stage:6},{level:0},{level:4},{level:'1'},{up:[0,0,0]},{up:[3,0,0,0]}]){
