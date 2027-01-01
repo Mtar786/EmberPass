@@ -478,13 +478,14 @@ function startField(config,n=null){
  f.bridge={config,victory:config.road?victories[config.stage]:'',story:config.road?roadStory[config.stage]:'',name:lands[config.stage][0],muted,playerIndex:n?.index||0,online:!!n,
   wait:n?.wait,count:n?.phase==='count'?n.count:0,
   send:(k,x,y)=>{if(net===n&&n?.phase==='play'&&!n.wait)netSend('siege',{k,x,y,round:n.round})},
-  done:()=>config.road?winRoad(config.stage):!n&&secureCity(config.stage),exit:()=>n?leaveRoom():closeField()}
+  gift:n?.defense?.road?giftsRoad[n.defense.lastGift]?.[0]:null,
+  done:()=>!n&&(config.road?winRoad(config.stage):secureCity(config.stage)),exit:()=>n?leaveRoom():closeField()}
  f.srcdoc=clashTemplate.replace('@@unit@@',()=>soldier.toString())
  document.body.appendChild(f)
 }
 function closeField(){
  if(!defenseFrame)return
- const finish=defenseFrame.bridge.config.road&&save.road.length===6
+ const finish=!defenseFrame.bridge.online&&defenseFrame.bridge.config.road&&save.road.length===6
  defenseFrame.remove();defenseFrame=null;if(finish){chapter.t=0;runFilm(true)}buttons=[];window.focus()
 }
 function deskKey(k){
@@ -521,6 +522,71 @@ function cityDesk(){
  if(owned)btn(718,576,225,41,'Replay conquest   [R]',()=>deskKey('KeyR'))
  
 }
+const roadColors=['#86ffe1','#80caff','#f8afff','#ffc08c']
+function hostRoad(){connect('create','',true,false,undefined,true)}
+function roadBallot(k){
+ const n=net
+ if(!n?.defense?.road||n.phase!=='vote'||n.wait||n.busy||clock-n.draftAt<.32)return
+ n.selection=k
+ netSend('vote',{k,round:n.round})
+}
+function storyBallot(n){
+ const d=n.defense,i=d.stage,own=n.votes[n.index]
+ label(lands[i][0]+(i?' taken':' held'),500,102,40,paper,'center','Georgia')
+ label(victories[i],500,147,20,white)
+ label('Next   /   '+lands[i+1][0],500,208,19,gold)
+ roadGifts[i].forEach((gift,k)=>{
+  const x=96+k*415,cx=x+196,selected=own===k
+  const edge=selected?'#82edce':n.selection===k?gold:'#cfbbd4'
+  plaque(x,238,392,200,edge,gradient(238,438,selected?'#214e52':'#443044','#18182b'))
+  label(giftsRoad[gift][0],cx,305,30,paper,'center','Georgia')
+  label(gift===4?'One more rider per order':gift===5?'Two more shields per order':giftsRoad[gift][1],cx,345,19,white)
+  const votes=n.votes.flatMap((v,j)=>v===k?[j]:[])
+  votes.forEach((j,p)=>{
+   const X=cx+(p-(votes.length-1)*.5)*63
+   disk(X,393,23,ink);label('P'+(j+1),X,400,19,roadColors[j])
+  })
+  if(!votes.length)label('Vote   ['+(k+1)+']',cx,401,18,edge)
+  buttons.push({x,y:238,w:392,h:200,fn:()=>roadBallot(k)})
+ })
+ label(n.wait?'Waiting for a player to reconnect':(own>=0?'Vote cast':'Pick a team upgrade')+'    ·    '+n.count+'s',500,504,22,gold)
+ label('Player '+(n.captain+1)+' breaks ties',500,547,16,white)
+ btn(32,569,156,44,'Leave   [Esc]',()=>n.quit=true)
+ if(n.quit){
+  buttons=[];box(0,0,1000,640,'#0c0e20df')
+  label('Leaving ends the campaign for everyone.',500,272,25,paper)
+  btn(226,335,260,60,'Stay   [Enter]',()=>n.quit=false,true,20)
+  btn(514,335,260,60,'Leave   [Esc]',leaveRoom,false,20)
+ }
+}
+function storyLobby(n){
+ const d=n.defense,i=d.stage,over=n.phase==='over',win=over&&n.winner===0
+ if(n.phase==='vote')return storyBallot(n)
+ if(n.phase==='play'||n.phase==='count'){
+  label('Chapter '+(i+1)+'    /    '+lands[i][0],500,328,38,paper,'center','Georgia')
+  return
+ }
+ const s=n.slots[n.index]
+ label(over?win?'The river runs':'Regroup at '+lands[i][0]:'The Stolen River',500,110,46,paper,'center','Georgia')
+ label(over?win?'All six chapters complete':n.reason||'Try a new formation.': 'Defend Ember Pass. Take five forts. Free the river.',500,152,20,white)
+ if(!over){
+  label(n.code,500,230,48,gold)
+  btn(662,188,190,49,n.copied>clock?'Copied!':'Copy invite   [C]',inviteFriend,false,17)
+ }else label(d.kills+' enemies defeated',500,225,24,gold)
+ for(let j=0;j<4;j++){
+  const x=58+223*j,p=n.slots[j],c=p?roadColors[j]:'#62576a'
+  plaque(x,265,213,132,c,p?'#1a1b30ee':'#11132999')
+  if(!p){label('Open',x+106,340,19,'#b4adbe');continue}
+  label('P'+(j+1)+(n.index===j?'  ·  YOU':''),x+106,319,24,c)
+  label(p.online?p.ready?'Ready':'Waiting':'Offline',x+106,363,18,white)
+ }
+ label(n.closed?n.info:n.wait?'Reconnecting…':n.slots.length<2?'Share the code with up to three friends.':n.slots.length+' players   ·   Wait for your group before you all ready up.',500,455,18,white)
+ btn(39,528,169,51,'Leave   [Esc]',leaveRoom)
+ if(n.closed)return
+ action(315,516,370,70,s?.ready?'Cancel ready':over?win?'Play again':'Retry chapter '+(i+1):'Ready   [Enter]',readyNet,true,gold,22)
+ if(!s?.ready)btn(756,528,208,51,win?'Replay ending':'Watch intro',()=>runFilm(win,true),false,17)
+}
+
 function defenseLobby(n){
  const d=n.defense,over=n.phase==='over',s=n.slots[n.index]
  label( over?n.winner===0?'City secured':'Defense ended':'Hold '+lands[d.stage][0],500,103,43,paper,'center','Georgia')
@@ -556,7 +622,7 @@ function netSend(op,data={}){
  const w=net?.wire
  if(w?.readyState===1)w.send(JSON.stringify({op,...data}))
 }
-function connect(op,code='',coop=false,campaign=false,defense){
+function connect(op,code='',coop=false,campaign=false,defense,road=false){
  const n=net
  if(n.busy||n.mode==='sync'&&op!=='resume')return
  n.busy=true;n.info='';n.typing=false
@@ -564,7 +630,7 @@ function connect(op,code='',coop=false,campaign=false,defense){
  let timer=setTimeout(()=>{if(n.wire===ws&&n.busy)ws.close()},9000)
  ws.onopen=()=>{
   if(net!==n||n.wire!==ws)return
-  netSend(op,{code:code||n.code,coop,campaign,defense,house:n.pick,key:op==='resume'?n.key:undefined})
+  netSend(op,{code:code||n.code,coop,campaign,defense,road,house:n.pick,key:op==='resume'?n.key:undefined})
  }
  ws.onmessage=e=>{
   if(net!==n||n.wire!==ws)return
@@ -582,7 +648,7 @@ function connect(op,code='',coop=false,campaign=false,defense){
   if(m.type==='error'||m.type==='closed'){
    clearTimeout(timer);disconnect(n);n.busy=false;n.key=null;n.info=m.message;n.wait=false;n.quit=false
    if(n.phase==='over')n.closed=true
-   else{stand=null;n.survival=null;n.slots=[];n.stats=null;n.mode='menu';map=true;n.phase='';n.code='';n.round=0;save=n.saved;stage=n.home}
+   else{n.defense=null;n.film=null;stand=null;n.survival=null;n.slots=[];n.stats=null;n.mode='menu';map=true;n.phase='';n.code='';n.round=0;save=n.saved;stage=n.home}
    return
   }
   if(m.type==='seat'){
@@ -606,11 +672,20 @@ function connect(op,code='',coop=false,campaign=false,defense){
    n.wait=n.slots.some(s=>!s.online)
    n.defense=m.defense
    if(n.defense){
+    if(m.round!==n.round){closeField();n.quit=false;n.film=null}
     n.round=m.round
+    if(n.defense.road){
+     if(m.phase==='vote'){
+      closeField()
+      if(was!=='vote'){n.draftAt=clock;n.selection=0;n.quit=false;cue('roar',.24)}
+      n.votes=m.votes;n.captain=m.captain
+     }
+     if(m.phase==='over'&&was!=='over'&&m.winner===0)runFilm(true,true)
+    }
     if(defenseFrame)Object.assign(defenseFrame.bridge,{wait:n.wait,count:n.phase==='count'?n.count:0})
     if(m.phase==='over'){
      closeField();n.overAt=clock
-     if(was!=='over')n.prize=n.host&&m.winner===0&&secureCity(n.defense.stage)
+     if(was!=='over'&&!n.defense.road)n.prize=n.host&&m.winner===0&&secureCity(n.defense.stage)
     }
     return
    }
@@ -632,7 +707,7 @@ function connect(op,code='',coop=false,campaign=false,defense){
    if(defenseFrame)defenseFrame.bridge.wait=true
    n.wait=true;n.busy=true;n.reconnect=setTimeout(()=>{if(net===n){n.busy=false;connect('resume')}},1000)
   }else{
-   disconnect(n);Object.assign(n,{info:e.code===4000?'Seat opened in another tab.':'Cannot reach the match server. Try again.',mode:'menu',phase:'',round:0,key:null,wait:false,code:'',quit:false})
+   disconnect(n);Object.assign(n,{defense:null,film:null,info:e.code===4000?'Seat opened in another tab.':'Cannot reach the match server. Try again.',mode:'menu',phase:'',round:0,key:null,wait:false,code:'',quit:false})
    save=n.saved;stage=n.home;map=true;stand=null;n.survival=null
   }
  }
@@ -867,11 +942,12 @@ function teamOverlay(){
 
 function netKey(k){
  const n=net
+ if(n.film){if(['Escape','Enter','Space'].includes(k))endFilm();return true}
  if(n.quit){if(k==='Escape')leaveRoom();else if(['Space','Enter','KeyP'].includes(k))n.quit=false;return true}
  if(k==='Escape'){
   if(placing||aiming)placing=aiming=false
   else if(n.help)n.help=false
-  else if(n.phase==='play'||n.phase==='count')n.quit=true
+  else if(n.phase==='vote'||n.phase==='play'||n.phase==='count')n.quit=true
   else leaveRoom()
   return true
  }
@@ -882,13 +958,19 @@ function netKey(k){
   if(k==='KeyJ'||k==='KeyX')typeRoom()
   if(k==='KeyK'||padMode&&k==='Digit2')createConquest()
   if(k==='KeyS'||padMode&&k==='KeyR')createCoop()
-  if(k==='Enter'||k==='Space')hostCity()
+  if(k==='Enter'||k==='Space')hostRoad()
+  return true
+ }
+ if(n.defense?.road&&n.phase==='vote'){
+  if(k==='ArrowLeft'||k==='ArrowRight')n.selection=1-n.selection
+  if(k==='Digit1'||k==='Digit2')roadBallot(+k[5]-1)
+  if(k==='Enter'||k==='Space')roadBallot(n.selection)
   return true
  }
  if(n.phase==='lobby'||n.phase==='over'){
   if(k==='KeyC'&&!n.closed&&n.phase==='lobby')inviteFriend()
   if(!n.defense&&(k==='ArrowLeft'||k==='ArrowRight'))chooseNet((n.pick+(k==='ArrowLeft'?2:1))%3)
-  if(k==='Enter'||k==='Space'&&(n.phase!=='over'||clock-n.overAt>.5))readyNet()
+  if((k==='Enter'||k==='Space')&&(n.phase!=='over'||clock-n.overAt>.5))readyNet()
   return true
  }
  if(n.survival?.gifts){voteKeys(k);return true}
@@ -903,13 +985,14 @@ function onlineScene(){
  if(passArt?.naturalWidth)g.drawImage(passArt,0,0,1000,640)
  box(0,0,1000,640,gradient(0,640,'#101127f5','#241d33b8','#101125ff'))
  label('E M B E R   P A S S     /     O N L I N E',500,39,14,gold)
+ if(!menu&&n.defense?.road)return n.film?filmFrame():storyLobby(n)
  if(!menu&&n.defense)return defenseLobby(n)
  if(menu){
   label('Play online',500,87,43,paper,'center','Georgia')
   label('Create a private room and share the code or invite link with friends.',500,119,17,white)
   const cards=[
-   ['City defense','2–4 PLAYERS','Stand together against the giants.','Defend   [Enter]','#ffab83',['#642e46','#402742','#19172b'],()=>hostCity()],
-   ['Six Keeps','2–4   /   CO-OP CAMPAIGN','Capture six keeps together.','Create campaign    '+(padMode?'[Y]':'[K]'),gold,['#774334','#432c42','#1b1928'],createConquest],
+   ['The Stolen River','STORY   /   2–4 PLAYERS','Fight all six chapters together.','Create story room   [Enter]','#94e6ff',['#244e70','#22334c','#19172b'],hostRoad],
+   ['Conquest','FOUR LANES   /   2–4 PLAYERS','Capture six keeps together.','Create conquest room   '+(padMode?'[Y]':'[K]'),gold,['#774334','#432c42','#1b1928'],createConquest],
    ['Last Stand','2–4   /   SURVIVAL','Hold out against endless waves.','Create co-op room    '+(padMode?'[LB]':'[S]'),team,['#195565','#15333e','#141823'],createCoop]
   ]
   cards.forEach(([title,tag,desc,button,c,colors,fn],i)=>{
@@ -963,6 +1046,7 @@ function onlineScene(){
   else action(329,546,342,55,'Join by code    [J]',typeRoom,true,blue,20)
 
   btn(41,551,157,45,'Back   [Esc]',leaveRoom)
+  if(!connecting)btn(733,551,220,45,'City defense   [G]',()=>hostCity(),false,17)
   return
  }
  const c=n.campaign?gold:coop?team:gold,cleared=n.survival?.cleared??0
@@ -1396,16 +1480,18 @@ function riverOath(t){
  g.restore()
 }
 function runFilm(outro=false,replay=false){
- chapter.film={outro,replay,t:0,shot:-1}
+ const owner=net||chapter
+ owner.film={outro,replay,t:0,shot:-1}
 }
 function endFilm(){
+ if(net){net.film=null;return}
  const f=chapter.film
  chapter.film=null
  save.riverIntro=true;persist()
  if(!f.outro&&!f.replay)playRoad()
 }
 function filmFrame(){
- const f=chapter.film,span=4.3,s=Math.floor(f.t/span),local=f.t%span
+ const f=(net||chapter).film,span=4.3,s=Math.floor(f.t/span),local=f.t%span
  if(s>=(f.outro?2:3)){endFilm();return}
  const n=f.outro?s+3:s
  if(n!==f.shot){f.shot=n;cue(n===1?'boom':'step',.28,310)}
@@ -3427,9 +3513,11 @@ function describe(){
  if(!statusNode)return
  let report
  if(desk!==null)report='Defend '+lands[desk][0]+'. Enter solo. V to invite. 1 to 4 to fortify. Escape for map.'
+ else if(net?.film)report=riverLines[net.film.shot]||'The Stolen River'
+ else if(net?.defense?.road)report='The Stolen River. Room '+net.code+'. '+(net.phase==='vote'?'Choose '+roadGifts[net.defense.stage].map(i=>giftsRoad[i][0]).join(' or ')+' with 1 or 2.':net.phase+'. Enter to ready. Escape to leave.')
  else if(net?.defense)report='City defense. Room '+net.code+' '+net.phase+'. Enter to ready. Escape to leave.'
  else if(net?.closed)report=net.info+' Escape to leave.'
- else if(net&&net.phase!=='play')report=net.mode==='menu'?(net.busy?'Connecting to room.':(net.info||'Online.')+' Enter creates a city defense room. K creates a co-op campaign. S creates co-op Last Stand. J joins by code.'):((net.campaign?(net.phase==='over'?(net.winner===0?'All six keeps captured. ':'Campaign ended. '):'Co-op Six Keeps. '):net.coop?'Co-op Last Stand. ':'')+'Room '+net.code+' '+net.phase+'. '+houses[net.pick][0]+'. '+(net.wait?'Reconnecting':net.phase==='count'?net.count:net.slots[net.index]?.ready?'Ready. Waiting for the other players.':'Press Enter to ready.'))
+ else if(net&&net.phase!=='play')report=net.mode==='menu'?(net.busy?'Connecting to room.':(net.info||'Online.')+' Enter creates a story room. G creates a city defense room. K creates a conquest room. S creates co-op Last Stand. J joins by code.'):((net.campaign?(net.phase==='over'?(net.winner===0?'All six keeps captured. ':'Campaign ended. '):'Co-op Six Keeps. '):net.coop?'Co-op Last Stand. ':'')+'Room '+net.code+' '+net.phase+'. '+houses[net.pick][0]+'. '+(net.wait?'Reconnecting':net.phase==='count'?net.count:net.slots[net.index]?.ready?'Ready. Waiting for the other players.':'Press Enter to ready.'))
  else if(net?.survival?.gifts)report=(net.campaign?lands[stage][0]+' taken. Vote for ':'Wave '+stand.n+' cleared. Vote for ')+gifts[stand.gifts[net.selection]][0]+'. Left or right to choose, Space to vote.'
  else if(chapter)report=chapterText()
  else if(guide)report='Field guide. Press H to return. Left and right change troops. Up and down change lane. Space deploys. R rallies. E changes commander power. X casts. P pauses.'
@@ -3629,6 +3717,7 @@ for(let d of [-1,1]){g.save();g.translate(500+d*388,370);g.scale(-d*2.4,2.4);sol
 document.onvisibilitychange=()=>{if(!net&&document.hidden&&!map&&state=='play')pause();mixAudio();last=0}
 
 opening()
+if(hosted&&location.hash==='#conquest')chapter=null
 if(hosted&&location.hash==='#defend'){chapter=null;openDesk()}
 if(hosted&&typeof pagesMode==='undefined'&&location.hash==='#online')onlineMenu()
 if(hosted&&/^#room=[a-z2-9]{6}$/i.test(location.hash))onlineMenu(location.hash.slice(6).toUpperCase())
@@ -3642,6 +3731,7 @@ if(hosted&&typeof window!=='undefined'&&typeof pagesMode==='undefined')window.ad
   if(defenseFrame||chapter?.film)return
   toolsOpen=false
   if(location.hash==='#campaign'){desk=null;kingdomOpen=false;opening()}
+  else if(location.hash==='#conquest'){desk=null;kingdomOpen=false;chapter=null}
   else if(location.hash==='#defend'){chapter=null;openDesk()}
   else if(code)onlineMenu(code)
   else if(location.hash==='#online')onlineMenu()
@@ -3649,8 +3739,10 @@ if(hosted&&typeof window!=='undefined'&&typeof pagesMode==='undefined')window.ad
 })
 let last=0,lastPaint=-100;function frame(now){let dt=Math.min(.1,(now-last)/1000);last=now;mixAudio();clock+=dt;elapsed+=dt;if(defenseFrame){if(!document.hidden)try{pad()}catch{}requestAnimationFrame(frame);return}if(!document.hidden)cinema=Math.max(0,cinema-dt);if(!document.hidden){try{pad()}catch{}}
 if(chapter&&!document.hidden&&!net){chapter.t+=dt;if(chapter.film)chapter.film.t+=dt}
-if(net)paintMotion(dt)
+if(net?.film&&!document.hidden)net.film.t+=dt
+if(net&&!net.defense)paintMotion(dt)
 if(!net&&!chapter&&!map&&!document.hidden&&state=='play'){accum+=dt*(!stand&&time>=100?1.35:1);while(accum>=1/60&&state=='play'){tick(1/60);accum-=1/60}}
 let interval=chapter?0:map?32:guide||state==='paused'?65:0
 if(!document.hidden&&(now-lastPaint>=interval||now<lastPaint)){lastPaint=now;draw()}
 requestAnimationFrame(frame)}requestAnimationFrame(frame)
+

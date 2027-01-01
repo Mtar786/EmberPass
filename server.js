@@ -4,7 +4,7 @@ const {randomBytes,randomInt}=require('node:crypto')
 const {WebSocketServer}=require('ws')
 const createArena=require('./arena')
 const createSurvival=require('./survival')
-const {defenseConfig,createSiege}=require('./siege-server')
+const {defenseConfig,createSiege,roadStart,roadNext}=require('./siege-server')
 const html=Buffer.from(require('./build')(true))
 const alphabet='ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
 function makeServer(){
@@ -32,8 +32,10 @@ function makeServer(){
  const broadcast=(r,value)=>r.seats.forEach(s=>send(s.ws,value))
  const connected=r=>r.seats.length>=2&&r.seats.every(s=>s.ws)
  function info(r){
-  const defense=r.defense&&r.phase==='over'?{...r.defense,wall:r.game.wall,kills:r.game.kills}:r.defense
+  const voting=r.phase==='vote'
+  const defense=r.defense&&(r.phase==='over'||voting)?{...r.defense,wall:r.game.wall,kills:r.game.kills}:r.defense
   broadcast(r,{type:'room',defense,coop:r.coop,campaign:r.campaign,phase:r.phase,round:r.round,code:r.code,players:r.seats.map(s=>({house:s.house,ready:s.ready,wins:s.wins,online:!!s.ws})),
+   votes:voting?r.votes:undefined,captain:voting?r.captain:undefined,
    countdown:Math.ceil(r.count/60),winner:r.winner,reason:r.reason})
  }
  function remove(r,reason){
@@ -42,8 +44,13 @@ function makeServer(){
  }
  function finish(r,i,reason){
   r.phase='over';r.winner=i;r.reason=reason
+  if(r.defense?.road&&i===0&&r.defense.stage<5){
+   r.phase='vote';r.count=15*60
+   r.captain=r.defense.stage%r.seats.length
+   r.votes=r.seats.map(()=>-1)
+  }
   if(!r.coop&&i!==-1)r.seats[i].wins++
-  if((r.defense||r.campaign)&&i===0)r.seats.forEach(s=>s.wins++)
+  if(r.phase==='over'&&(r.defense||r.campaign)&&i===0)r.seats.forEach(s=>s.wins++)
   r.seats.forEach(s=>s.ready=false)
   r.updated=Date.now();info(r)
  }
@@ -67,19 +74,24 @@ function makeServer(){
   if(r.phase==='play')finish(r,1-i,'Opponent left the battle')
   remove(r,r.phase==='over'?'Opponent left the room':'Your friend left. Create another room to play again.')
  }
+ function beginRound(r){
+  if(r.defense?.road){
+   if(r.phase==='vote')r.defense=roadNext(r.defense,r.votes,r.captain)
+   else if(r.phase==='over'&&r.winner===0)r.defense=roadStart()
+  }
+  r.round++;r.phase='count';r.count=180;r.reason='';r.winner=null
+  const houses=r.seats.map(t=>t.house)
+  r.game=r.defense?createSiege(r.defense,houses.length,r.round):r.coop?createSurvival(houses,r.campaign):createArena(houses)
+  info(r);snapshot(r)
+ }
  function lobby(r,i,m){
   let s=r.seats[i]
   if(m.op==='pick'&&Number.isInteger(m.house)&&m.house>=0&&m.house<3){
    s.house=m.house;s.ready=false
   }else if(m.op==='ready')s.ready=!s.ready
   else return
-  if(connected(r)&&r.seats.every(t=>t.ready)){
-   r.round++;r.phase='count';r.count=180;r.reason='';r.winner=null
-   const houses=r.seats.map(t=>t.house)
-   r.game=r.defense?createSiege(r.defense,houses.length,r.round):r.coop?createSurvival(houses,r.campaign):createArena(houses)
-  }
+  if(connected(r)&&r.seats.every(t=>t.ready))return beginRound(r)
   info(r)
-  if(r.phase==='count')snapshot(r)
  }
  function snapshot(r){
   const data=r.game.snapshot()
@@ -120,7 +132,7 @@ function makeServer(){
      if(rooms.size>=100)return reject('All rooms are busy. Try again later.')
      let code
      do{code=Array.from({length:6},()=>alphabet[randomInt(alphabet.length)]).join('')}while(rooms.has(code))
-     const defense=defenseConfig(m.defense)
+     const defense=m.road===true?roadStart():defenseConfig(m.defense)
      if(m.defense!=null&&m.defense!==false&&!defense)return reject('Invalid city defenses. Open a new room from your keep.')
      const campaign=!defense&&m.campaign===true
      r={code,defense,coop:!!defense||campaign||m.coop===true,campaign,phase:'lobby',seats:[],count:0,round:0,updated:now}
@@ -141,7 +153,7 @@ function makeServer(){
     }
     seat.ws=ws
     assign(r,seat,r.seats.indexOf(seat))
-    info(r);if(r.game)snapshot(r)
+    info(r);if(r.game&&r.phase!=='vote')snapshot(r)
     return
    }
    if(seat.ws!==ws||rooms.get(r.code)!==r)return
@@ -150,6 +162,12 @@ function makeServer(){
    if(m.op==='ping'){send(ws,{type:'pong'});return}
    r.updated=now
    if(r.phase==='lobby'||r.phase==='over')return lobby(r,idx,m)
+   if(r.phase==='vote'){
+    if(!connected(r)||m.op!=='vote'||m.round!==r.round||(m.k!==0&&m.k!==1)||r.votes[idx]===m.k)return
+    r.votes[idx]=m.k
+    if(!r.votes.includes(-1))return beginRound(r)
+    return info(r)
+   }
    if(connected(r)&&r.phase==='play'){
     if(r.defense){
      if(m.op==='siege'&&r.game.order(idx,m))snapshot(r)
@@ -179,7 +197,10 @@ function makeServer(){
      if(Date.now()-r.updated>900000){remove(r,'Room expired after 15 minutes of inactivity.');continue}
     }
     if(!connected(r))continue
-    if(r.phase==='count'){
+    if(r.phase==='vote'){
+     if(--r.count===0)beginRound(r)
+     else if(r.count%60===0)info(r)
+    }else if(r.phase==='count'){
      if(--r.count===0)r.phase='play'
      if(r.count%60===0)info(r)
     }else if(r.phase==='play'){
@@ -188,7 +209,8 @@ function makeServer(){
      const winner=r.game.outcome
      if(tick%(r.defense?6:4)===0||winner!==null)snapshot(r)
      if(winner!==null){
-      const reason=r.defense?(winner===0?'The city stands':'The defenders fell'):r.coop?(winner===0?'All six beacons are lit':'The gate has fallen'):winner===-1?'Overtime ended level':''
+      const reason=r.defense?.road?(winner===0?(r.defense.stage===5?'The river runs':'Chapter complete'):(r.defense.stage?'Supply line lost':'The walls fell'))
+       :r.defense?(winner===0?'The city stands':'The defenders fell'):r.coop?(winner===0?'All six beacons are lit':'The gate has fallen'):winner===-1?'Overtime ended level':''
       finish(r,winner,reason)
      }
     }

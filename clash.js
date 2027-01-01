@@ -6,6 +6,9 @@ const clamp=(x,a,b)=>Math.max(a,Math.min(b,x)),rand=(n=1)=>Math.random()*n
 let army,shots,particles,phase,siege,age,clock=0,choice,placements,focus,wall,kills,shakes,waves,notice,ttl,paused,cursor,first,fallen
 const names=['Shields','Archers','Cavalry','Rally'],ranks=[0,1,4]
 const march=typeof config!=='undefined'&&!!config.road&&config.stage>0,iceBridge=march&&config.stage===1
+// The roster is locked at the horn. Disconnects pause the team without
+// altering the seed, health or wave packs during a replay.
+const companions=typeof config!=='undefined'&&config.road?config.players-1:0
 const crossing={left:506,right:631,edge:344}
 let broken,flank,king,kingAttack
 let waveSide,waveLimit,bonusAt,breakthrough,size,reserveSeconds,seed,stock,party,pressure,maxWall,stone,powerTowers,watchBows,engines,nextBolt,nextRock,lastWave,serial
@@ -20,18 +23,20 @@ function start(){
  siege=config.level
  broken=0;flank=null;king=null;kingAttack=null
  waveSide=0;waveLimit=config.road?[3,4,5,5,6,7][config.stage]:7
- bonusAt=party===1?32:44;breakthrough=0
+ bonusAt=companions?[32,44,50,56][companions]:party===1?32:44;breakthrough=0
  phase='deploy';waves=0;army=[];shots=[];particles=[];fallen=[];age=kills=ttl=shakes=lastWave=serial=0
  choice=0;placements=Array.from({length:party},()=>[]);focus=404;wall=100;paused=false;cursor=null;first=false
  stock=Array(party).fill(3)
- size=[[9,9,7],[6,6,5],[5,5,4],[5,5,4]][party-1]
- if(config.extra===4)size[2]+=2
- if(config.extra===5)size[0]+=3
- reserveSeconds=[4.2,5.3,5.9,6.4][party-1]
+ size=[[9,9,7],[6,6,5],[5,5,4],companions?[4,4,3]:[5,5,4]][party-1]
+ if(config.extra===4)size[2]+=companions?1:2
+ if(config.extra===5)size[0]+=companions?2:3
+ reserveSeconds=(companions?[4.2,4.9,5.3,5.6]:[4.2,5.3,5.9,6.4])[party-1]
  pressure=[1,1.09,1.15,1.24][party-1]
  if(config.road)pressure*=[1,1.01,1,1.04,1,1.01][config.stage]
  const [walls,towers,bows,catapults]=config.up
- maxWall=stone=100+30*walls
+ // More defenders mean a longer scrum before the army can reach the
+ // rock throwers. Give each teammate supplies to absorb that extra fire.
+ maxWall=stone=100+30*walls+[0,12,19,26][companions]
  powerTowers=towers;watchBows=bows;engines=catapults
  nextBolt=3;nextRock=5
  for(let d of [1,-1]){
@@ -54,8 +59,8 @@ function spawn(d,k,x,y,owner=-1){
  const u={d,k,x:x+roll(3),y:y+roll(3),h,max:h,cd:roll(.65),swing:0,hit:0,boost:0,ride:k===2,walking:false,id:serial++,target:null,owner,giant:false}
  army.push(u);return u
 }
-function group(d,k,y,x,owner=-1){
- const count=d===1?size[k]:[9,9,7][k],rows=Math.ceil(count/2),sep=k===2?26:21,squad=[]
+function group(d,k,y,x,owner=-1,extra=0){
+ const count=d===1?size[k]:[9,9,7][k]+extra,rows=Math.ceil(count/2),sep=k===2?26:21,squad=[]
  y=clamp(y,lo+sep*(rows-1)/2,hi-sep*(rows-1)/2)
  for(let i=0;i<count;i++)squad.push(spawn(d,k,x-d*Math.floor(i/rows)*(k===2?37:26),y+(i%rows-(rows-1)/2)*sep,owner))
  return squad
@@ -68,6 +73,9 @@ function begin(){
  announce('CHARGE!',1.35);return true
 }
 function reserves(i){return stock[i]||0}
+function grantOrders(){
+ for(let i=0;i<party;i++)stock[i]=Math.min(3,stock[i]+1)
+}
 function canUndo(i){return phase==='deploy'&&!!placements[i]?.length}
 function arrival(x,y,k=choice){
  if(phase==='deploy')return clamp(x,109,462)
@@ -119,7 +127,7 @@ function strike(v,amount,thrust=0){
  if(thrust&&!v.giant){v.x=clamp(v.x-v.d*thrust,65,1166);shakes=Math.max(shakes,3)}
  if(v.h<=0){
   if(v.d===-1&&++kills%bonusAt===0){
-   for(let i=0;i<party;i++)stock[i]=Math.min(3,stock[i]+1)
+   grantOrders()
    breakthrough=age+1.8
    if(!headless)sound(550,.21,.07,'triangle',830)
   }
@@ -167,7 +175,7 @@ function campaignEvents(){
  }
  if(flank&&age>=flank.at){
   const {x,y,k}=flank
-  for(const u of group(-1,k,y,x))u.flanker=age+3
+  for(const u of group(-1,k,y,x,-1,companions))u.flanker=age+3
   announce(k===2?'Cavalry ambush!':'Archers on the bank!',2)
   if(!headless)horn()
   flank=null
@@ -177,7 +185,7 @@ function raiseKing(){
  // The captured iron key opens a supply cache as the royal guard arrives.
  stone=Math.min(maxWall,stone+32);wall=Math.ceil(100*stone/maxWall)
  king=makeGiant(1090,402);king.crown=1
- king.h=king.max=1050
+ king.h=king.max=1050+175*companions
  king.boulder=4
  king.guardUntil=0
  announce('Ash King   •   Supplies restored',2.1)
@@ -191,13 +199,13 @@ function ruleKing(u,friends,hits){
   if(target)kingAttack={x:target.x,y:target.y,at:age+1.8}
   u.boulder=Infinity
   u.cd=0;u.windup=0
-  stock[0]=Math.min(3,stock[0]+1)
+  grantOrders()
   announce(u.crown===2?'Rally the marked troops!':'Last stand!',1.8)
   if(!headless)sound(180,.64,.08,'sawtooth',76)
  }
  if(kingAttack&&age>=kingAttack.at){
   const {x,y}=kingAttack
-  for(let a of friends)if((a.x-x)**2+(a.y-y)**2<83**2)hits.push([a,26,10])
+  for(let a of friends)if((a.x-x)**2+(a.y-y)**2<83**2)hits.push([a,26+3*companions,10])
   burst(x,y,red,36);kingAttack=null;shakes=9
   if(!headless)sound(110,.5,.14,'triangle',27)
  }
@@ -211,7 +219,10 @@ function giantMove(u,v,dist,friends,hits,dt){
    u.swing=.31;u.cd=u.crown===3?.65:1.8;shakes=5
    if(u.throwing){
     u.boulder=10
-    shots.push({x:u.x,y:u.y-60,rock:true,wallHit:true,v:{x:48,y:u.y},damage:15+siege*2,t:0,dur:1.25})
+    // Two giants can fire together at Starfell. Their uninterruptible
+    // volleys should leave time for a larger team to reach the back line.
+    const damage=companions&&siege===3?(config.stage===4?15:18):15+siege*2
+    shots.push({x:u.x,y:u.y-60,rock:true,wallHit:true,v:{x:48,y:u.y},damage,t:0,dur:1.25})
    }else{
     for(let a of friends)if((a.x-u.x)**2+(a.y-u.y)**2<=86*86)hits.push([a,31,20])
     burst(u.x-15,u.y,gold,18)
@@ -249,7 +260,7 @@ function step(dt=1/30){
   const ambush=march&&waves===0&&(config.stage===1||config.stage===2)
   if(ambush){
    waveSide=0;flank={at:age+3,k,x:config.stage===1?632:540,y}
-   stock[0]=Math.min(3,stock[0]+1)
+   grantOrders()
    announce(config.stage===1?'Riders below!':'Ambush above!',2.6)
   }else{
    const attackers=group(-1,k,y,1140)
@@ -264,7 +275,7 @@ function step(dt=1/30){
   if(giantWave&&config.stage===4)makeGiant(1120,402)
   if(giantWave&&config.stage===5)raiseKing()
   else if(march&&config.stage===3&&waves===2){
-   stock[0]=Math.min(3,stock[0]+1)
+   grantOrders()
    announce('Builders freed!   +1 order',2)
   }else if(!ambush&&!king)announce(giantWave?'A second giant!':waves===waveLimit-1?'Final wave!':(['Shields','Archers','Riders'][k]+'   •   '+(y<400?'Upper road':'Lower road')),1.45)
   waves++
@@ -369,4 +380,5 @@ if(typeof module!=='undefined'&&module.exports){
  get age(){return age},get kills(){return kills},get wall(){return wall}}
  `,['config'])
 }
+
 

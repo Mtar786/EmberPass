@@ -6,7 +6,17 @@ Your kingdom’s mills are silent. Defend the last grain carts, cross into Ash a
 
 Choose **Start campaign**. Escape skips the film. Select a squad, then tap the field. Enter deploys at the cursor, Space charges and Z undoes a placement. Use Rally on friendly troops to counter the Ash King’s strikes. Between battles, choose one of two upgrades to march to the next keep. Your browser saves chapters and rewards automatically.
 
-**Free conquest** (C) is the separate four-lane strategy map. Choose a keep, then Attack. A check marks a captured keep. Select it to defend or replay. Army strength increases automatically every two captures and previously purchased ranks carry over. Spend crowns on city defenses. **Last Stand** (S) and **Online co-op** (V) are separate modes.
+[Free conquest](https://ember-pass.onrender.com/#conquest) (C) is the separate four-lane strategy map. Choose a keep, then Attack. A check marks a captured keep. Select it to defend or replay. Army strength increases automatically every two captures and previously purchased ranks carry over. Spend crowns on city defenses. **Last Stand** (S) and **Online co-op** (V) are separate modes.
+
+## The Stolen River with 2–4 players
+
+1. Open [Online co-op](https://ember-pass.onrender.com/#online) and choose **Create story room** under The Stolen River.
+2. Use **Copy invite** or share the six-character code. Friends can use **Join by code**. The film is available in the lobby.
+3. Wait for your group before everyone presses **Ready**. The party locks when the battle starts. Each player has their own orders and 15 seconds to place three squads before the charge.
+4. Protect the shared supply line. Enemy packs, giant strength, the Ash King, squad sizes and reinforcement timing scale with the roster. Squad diamonds match player colors.
+5. Vote on an upgrade after each win. The team advances when everyone votes or after 15 seconds. A rotating captain breaks ties. If the team loses, ready up to retry that chapter with earned upgrades.
+
+Story rooms last for one online session and leave solo saves untouched. Refresh the same tab promptly after a disconnect. Intentionally leaving an active game ends the room.
 
 ## Kingdom and heroes
 
@@ -26,9 +36,9 @@ For **2–4 players**, choose **Invite allies**, copy the invite, and have every
 
  Watch for a falling star to collect by deploying in its lane, or a bell calling for a rally to heal the army.
 
-## Six Keeps online campaign
+## Online Conquest
 
-Open Online play and press **K** or choose **Create campaign**. Share your code or invite link with one to three friends. Wait until everyone joins before you all ready up. Clear each garrison and breach its right gate while protecting your shared left gate. Rams deal two points of gate damage. Vote on a team upgrade between keeps. Capture all six in a single session to win. Your browser remembers your best run separately from Last Stand. Solo kingdom choices, hero abilities and upgrades stay in solo play.
+Open Online play and press **K** or choose **Create conquest room**. Share your code or invite link with one to three friends. Wait until everyone joins before you all ready up. Clear each garrison and breach its right gate while protecting your shared left gate. Rams deal two points of gate damage. Vote on a team upgrade between keeps. Capture all six in a single session to win. Your browser remembers your best run separately from Last Stand. Solo kingdom choices, hero abilities and upgrades stay in solo play.
 
 ## Conquest tactics
 
@@ -84,7 +94,7 @@ The server serves the game and handles WebSocket matches on the same port. Run a
 | Ping a lane in online co-op | G | Right stick |
 | Leave or concede | Esc | B |
 
-Clicking a card and then a lane also deploys a troop. Press V or click the right stick from the title or map for online play. Use Enter to create a city defense room, K for Six Keeps or S for Last Stand, J to join and C to copy a room link. Online battles continue while viewing the help panel. If a connection drops, the server holds the match for up to 20 seconds after detecting the disconnect. Refresh the same tab to recover your seat.
+Clicking a card and then a lane also deploys a troop. Press V or click the right stick from the title or map for online play. Use Enter for the story, K for Conquest, G for city defense or S for Last Stand. Press J to join and C to copy a room link. Online battles continue while viewing the help panel. If a connection drops, the server holds the match for up to 20 seconds after detecting the disconnect. Refresh the same tab to recover your seat.
 
 ## Optional GitHub Pages edition
 
@@ -112,4 +122,5 @@ Run `npm run offline` to generate a standalone `EmberPass.html` for solo play. T
 - `client.js` contains the canvas renderer, sound, controls, campaign, Last Stand and online interface.
 - `build.js` assembles `page.html` and the numbered art and audio chunks in `assets/`. Keep the chunks in their original order.
 - `test.js` checks deployment, all nine faction pairings with seats swapped, overtime, room access, reconnects and forfeits.
+
 

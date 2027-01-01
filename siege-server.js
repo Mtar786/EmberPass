@@ -1,6 +1,26 @@
 'use strict'
 const {randomInt}=require('node:crypto')
 const inside=(n,min,max)=>Number.isInteger(n)&&n>=min&&n<=max
+// In the story the room, not the host's solo save, owns all chapter rewards.
+const gifts=[[2,1],[3,0],[1,2],[0,3],[4,5]]
+function roadStart(){
+ return {road:true,stage:0,level:1,up:[0,0,0,0],extra:null,lastGift:-1}
+}
+function roadNext(defense,votes,captain){
+ const difference=votes.reduce((total,v)=>total+(v===0?1:v===1?-1:0),0)
+ // In a tie, use the first vote starting at the rotating captain.
+ let choice=difference<0?1:0
+ if(difference===0){
+  for(let i=0;i<votes.length;i++){
+   const v=votes[(i+captain)%votes.length]
+   if(v!==-1){choice=v;break}
+  }
+ }
+ const reward=gifts[defense.stage][choice]
+ const stage=defense.stage+1,up=defense.up.slice()
+ if(reward<4)up[reward]++
+ return {road:true,stage,level:1+Math.floor(stage/2),up,extra:reward>=4?reward:null,lastGift:reward}
+}
 function defenseConfig(value){
  if(!value||!inside(value.stage,0,5)||!inside(value.level,1,3))return null
  if(!Array.isArray(value.up)||value.up.length!==4||!value.up.every(n=>inside(n,0,2)))return null
@@ -43,5 +63,5 @@ function createSiege(defense,players,round){
   }
  }
 }
-module.exports={createSiege,defenseConfig}
+module.exports={createSiege,defenseConfig,roadStart,roadNext}
 

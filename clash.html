@@ -452,13 +452,13 @@ function draw(){
  }
  const title=config.road?'Chapter '+(config.stage+1)+' of 6':online?'Player '+(playerIndex+1)+' of '+party:'City defense'
  label(prep?(march?bridge.name:title):waves===waveLimit?'Final wave':'Wave '+(waves+1)+' / '+(waveLimit+1),600,38,27,white,'center',true)
- label(prep?(online?'Your squads':march?'Protect your supply line':'Hold the walls'):objective+'   '+wall+'%',600,65,19,online&&prep?playerTint[playerIndex]:gold)
+ label(prep?(online?'P'+(playerIndex+1)+'   /   '+party+' players':march?'Protect your supply line':'Hold the walls'):objective+'   '+wall+'%',600,65,19,online&&prep?playerTint[playerIndex]:gold)
  if(!prep){panel(435,78,330,11,ink,'#59263a');box(437,80,326*wall/100,7,wall<35?red:blue)}
  if(prep){
   plate(312,107,576,80,'#e4b776','#181527ea')
   button(24,111,149,41,online?'Leave [Esc]':'Back [Esc]',back)
   label(bridge.count?'Starting in '+bridge.count:charge?'Place '+charge+' squad'+(charge>1?'s':''):'Ready for battle',600,141,28,gold,'center',true)
-  label(online?'Your army charges automatically.':charge?'Tap the left side to deploy.':'Press Space or tap Charge.',600,169,18)
+  label(online?bridge.gift?'Team upgrade   •   '+bridge.gift:'Your army charges automatically.':charge?'Tap the left side to deploy.':'Press Space or tap Charge.',600,169,18)
   if(canUndo(playerIndex))button(941,111,232,44,'Undo  [Z]',undo)
  }
  if(king?.h>0&&playing){
@@ -503,12 +503,14 @@ function draw(){
   label(i===3?'Heal + boost':'× '+size[i],x+58,688,16,white,'left')
  }
  if(!prep&&charge>=1&&playing){box(25,703,150,3,'#67e2ff')}
+ if(online&&playing){disk(32,724,5,playerTint[playerIndex]);label('P'+(playerIndex+1),57,730,16,playerTint[playerIndex])}
  if(prep&&online)label('Charge in '+Math.ceil((450-tick)/30)+'s',890,674,24,gold)
  else if(prep)button(742,623,307,84,'CHARGE   [Space]',begin,true,gold,22)
  else if(playing)button(923,623,126,84,online?'Leave':'Pause  [P]',()=>paused=true)
  button(1060,623,117,84,mute?'Unmute':'Mute',toggle)
  let hint=prep?(bridge.story||'Arrows to aim   •   Enter to deploy   •   Z to undo'):kingAttack?'4   •   Rally inside the ring to reduce damage.':choice===3?'Tap allies to heal and boost.':charge>=1?'Tap to reinforce.':''
  label(hint,600,740,18,charge>=1&&!prep?gold:white)
+ if(online&&!prep&&!playing){buttons=[];return}
  if(bridge.wait&&!paused){
   buttons=[];box(0,0,W,H,'#100d2099');label('Waiting for a teammate to reconnect…',600,340,28,gold)
   button(480,385,240,55,'Leave room',back)
@@ -580,4 +582,5 @@ bridge.pad=code=>onkeydown({code,key:code.slice(5)})
 start();bridge.receive=receive;if(bridge.latest)receive(bridge.latest)
 window.focus();draw();requestAnimationFrame(frame)
 </script></body></html>
+
 
